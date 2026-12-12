@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import type { Product, Ingredient, CustomizedItem } from '../types/entities';
 import { calculateItemPrice } from '../lib/priceUtils';
+import { applyGlutenFreePrice, isGlutenFreeRow } from '../lib/glutenFree';
 import { getVariantsForCategory, type ProductVariant } from '../lib/productVariants';
 import { Minus, Plus, Search, X, AlertCircle, Split } from 'lucide-react';
 
@@ -62,6 +63,9 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
   }, [isOpen, onClose]);
 
   if (!isOpen || !localItem) return null;
+
+  // Pizza senza glutine: prezzo = base SG + ingredienti sopra (vedi lib/glutenFree)
+  const pricedItem = applyGlutenFreePrice(localItem, ingredients);
 
   const portataSection = (
     <section>
@@ -157,14 +161,14 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
     if (!localItem) return;
     if (duettoActive && duettoPairId && onDuettoSave) {
       const updated = {
-        ...localItem,
-        notes: localItem.notes
-          ? `${localItem.notes}, DUETTO CON: ${duettoPairName}`
+        ...pricedItem,
+        notes: pricedItem.notes
+          ? `${pricedItem.notes}, DUETTO CON: ${duettoPairName}`
           : `DUETTO CON: ${duettoPairName}`
       };
       onDuettoSave(updated, duettoPairId, duettoPairName);
     } else {
-      onSave(localItem);
+      onSave(pricedItem);
     }
     setLocalItem(null);
     setIngSearch('');
@@ -208,7 +212,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
               }}
               className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase border transition-all ${isActive ? activeStyle : styleInactive}`}
             >
-              {v.label}{v.price > 0 ? ` +€${v.price.toFixed(2)}` : ''}
+              {v.label}{isPizza && isGlutenFreeRow(v.label) ? ` · base €${v.price.toFixed(2)}` : v.price > 0 ? ` +€${v.price.toFixed(2)}` : ''}
             </button>
           );
         })}
@@ -380,7 +384,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
       <div className="flex items-center gap-4 sm:gap-6">
         <div className="text-right">
           <p className="text-[10px] font-black text-gray-500 uppercase">Totale</p>
-          <p className="text-2xl sm:text-4xl font-black italic text-white">€{calculateItemPrice(localItem, ingredients).toFixed(2)}</p>
+          <p className="text-2xl sm:text-4xl font-black italic text-white">€{calculateItemPrice(pricedItem, ingredients).toFixed(2)}</p>
         </div>
         <button
           onClick={handleSave}
@@ -412,7 +416,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
           </div>
           <div className="p-4 border-t border-surface-light shrink-0">
             <div className="flex justify-between items-center mb-3">
-              <span className="text-xl font-black text-white italic">€{calculateItemPrice(localItem, ingredients).toFixed(2)}</span>
+              <span className="text-xl font-black text-white italic">€{calculateItemPrice(pricedItem, ingredients).toFixed(2)}</span>
               <div className="flex items-center gap-3">
                 <button onClick={() => setLocalItem({ ...localItem, quantity: Math.max(1, localItem.quantity - 1) })} className="p-1.5 bg-charcoal rounded-lg text-gold border border-surface-light"><Minus size={14} /></button>
                 <span className="text-lg font-black italic">{localItem.quantity}</span>
@@ -439,7 +443,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
           <div className="flex items-center gap-4">
             <div className="text-right">
               <p className="text-[10px] font-black text-gray-500 uppercase">Prezzo Piatto</p>
-              <p className="text-xl font-black text-white italic">€{calculateItemPrice(localItem, ingredients).toFixed(2)}</p>
+              <p className="text-xl font-black text-white italic">€{calculateItemPrice(pricedItem, ingredients).toFixed(2)}</p>
             </div>
             <button onClick={() => { onClose(); setLocalItem(null); setIngSearch(''); }} className="p-3 bg-charcoal rounded-2xl text-gray-500 hover:text-white transition-colors border border-surface-light">
               <X size={20} />

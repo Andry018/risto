@@ -1,4 +1,5 @@
 import type { Ingredient, OrderCarrelloItem, Product } from '../types/entities';
+import { isGlutenFreeRow } from './glutenFree';
 
 const norm = (s: string) => s.trim().toLowerCase();
 
@@ -48,6 +49,17 @@ export function addedIngredientsFromStoredOrderLine(
   if (saved == null || !Number.isFinite(saved) || rows.length === 0) return rows;
 
   const removalsDeduction = removalsPrice ?? 0;
+
+  // Pizza senza glutine: la riga "Senza Glutine" vale la differenza rispetto al prezzo normale
+  // (vedi lib/glutenFree) e può essere negativa. Non è un prezzo di catalogo: si ricava dal
+  // prezzo salvato, lasciando alle altre aggiunte il loro prezzo.
+  const sgIndex = rows.findIndex(r => isGlutenFreeRow(r.nome));
+  if (sgIndex >= 0) {
+    const others = rows.reduce((s, r, i) => (i === sgIndex ? s : s + r.prezzo), 0);
+    const sg = Math.round((saved - baseProductPrezzo + removalsDeduction - others) * 100) / 100;
+    return rows.map((r, i) => (i === sgIndex ? { ...r, prezzo: sg } : r));
+  }
+
   const extrasTarget = Math.max(0, saved - baseProductPrezzo + removalsDeduction);
   const sum = rows.reduce((s, r) => s + r.prezzo, 0);
   if (Math.abs(sum - extrasTarget) < 0.02) return rows;
