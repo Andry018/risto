@@ -28,6 +28,7 @@ cd "$RISTO_BASE"
 # Le versioni precedenti di questo script cancellavano il lockfile: ripristinalo,
 # altrimenti git pull si blocca quando il lockfile cambia su GitHub
 git checkout -- asporto-app/package-lock.json >> "$LOG" 2>&1 || true
+OLD_HEAD=$(git rev-parse HEAD)
 git pull --ff-only >> "$LOG" 2>&1
 
 cd asporto-app
@@ -81,5 +82,13 @@ done
 systemctl restart risto-print >> "$LOG" 2>&1 || true
 systemctl restart risto-ecr >> "$LOG" 2>&1 || true
 systemctl restart risto-wa >> "$LOG" 2>&1 || true
+
+# risto-admin solo se è cambiato il suo codice (o shared/, la verifica del PIN), e con un timer a parte:
+# se l'aggiornamento è partito dal Pannello Sistema, riavviarlo subito ucciderebbe questo script.
+if [ -n "$(git diff --name-only "$OLD_HEAD" HEAD -- admin-server shared)" ]; then
+  systemd-run --quiet --on-active=20 --unit="risto-admin-restart-$(date +%s)" systemctl restart risto-admin >> "$LOG" 2>&1 \
+    && echo "[$(date -Iseconds)] risto-admin verrà riavviato tra 20 s (codice aggiornato)" >> "$LOG" \
+    || echo "[$(date -Iseconds)] WARN: riavvio programmato di risto-admin fallito: systemctl restart risto-admin" >> "$LOG"
+fi
 
 echo "[$(date -Iseconds)] Autopull completato ($(git rev-parse --short HEAD))" >> "$LOG"
