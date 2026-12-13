@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft, RefreshCw, Server, GitPullRequest, Printer, Radio, LayoutDashboard,
-  CheckCircle2, XCircle, ScrollText, KeyRound, FileEdit, Save,
+  CheckCircle2, XCircle, ScrollText, FileEdit, Save,
 } from 'lucide-react';
-import { getSetting, setSetting, SETTINGS_KEYS } from '../lib/appSettings';
+import { staffAuthHeaders } from '../lib/supabase';
 import { useToast } from './Toast';
 import { useConfirm } from './ConfirmModal';
 
@@ -43,8 +43,6 @@ function statusBadge(label: string, ok: boolean | null) {
 export default function SystemPanelView() {
   const { addToast } = useToast();
   const { confirm } = useConfirm();
-  const [secret, setSecretState] = useState(() => getSetting(SETTINGS_KEYS.systemPanelSecret, ''));
-  const [secretDraft, setSecretDraft] = useState(secret);
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const [log, setLog] = useState<string[]>([]);
   const [loadingStatus, setLoadingStatus] = useState(false);
@@ -64,10 +62,10 @@ export default function SystemPanelView() {
   const [fileLoading, setFileLoading] = useState(false);
   const [fileSaving, setFileSaving] = useState(false);
 
-  const authHeaders = useCallback((): HeadersInit => ({ 'X-Admin-Secret': secret }), [secret]);
+  // Il pannello accetta il token del PIN di un amministratore (niente secret da incollare)
+  const authHeaders = useCallback((): Record<string, string> => staffAuthHeaders(), []);
 
   const fetchStatus = useCallback(async () => {
-    if (!secret) return;
     setLoadingStatus(true);
     try {
       const res = await fetch(`${API_BASE}/status`, { headers: authHeaders() });
@@ -80,10 +78,9 @@ export default function SystemPanelView() {
     } finally {
       setLoadingStatus(false);
     }
-  }, [secret, authHeaders, addToast]);
+  }, [authHeaders, addToast]);
 
   const fetchLog = useCallback(async () => {
-    if (!secret) return;
     setLoadingLog(true);
     try {
       const res = await fetch(`${API_BASE}/log`, { headers: authHeaders() });
@@ -96,15 +93,14 @@ export default function SystemPanelView() {
     } finally {
       setLoadingLog(false);
     }
-  }, [secret, authHeaders, addToast]);
+  }, [authHeaders, addToast]);
 
   useEffect(() => {
-    if (!secret) return;
     fetchStatus();
     fetchLog();
     const interval = setInterval(fetchStatus, 20000);
     return () => clearInterval(interval);
-  }, [secret, fetchStatus, fetchLog]);
+  }, [fetchStatus, fetchLog]);
 
   const runAction = async (action: string, endpoint: string, label: string, destructive = false) => {
     if (destructive) {
@@ -130,7 +126,6 @@ export default function SystemPanelView() {
   };
 
   const loadFile = async (name: string) => {
-    if (!secret) return;
     setFileLoading(true);
     try {
       const res = await fetch(`${API_BASE}/file?name=${name}`, { headers: authHeaders() });
@@ -146,7 +141,6 @@ export default function SystemPanelView() {
   };
 
   const saveFile = async () => {
-    if (!secret) return;
     setFileSaving(true);
     try {
       const res = await fetch(`${API_BASE}/file?name=${selectedFile}`, {
@@ -164,43 +158,6 @@ export default function SystemPanelView() {
       setFileSaving(false);
     }
   };
-
-  const saveSecret = () => {
-    setSetting(SETTINGS_KEYS.systemPanelSecret, secretDraft.trim());
-    setSecretState(secretDraft.trim());
-  };
-
-  if (!secret) {
-    return (
-      <div className={`min-h-screen ${'bg-charcoal text-gray-300'} font-sans flex items-center justify-center p-6`}>
-        <div className={`w-full max-w-md ${'bg-surface border-surface-light'} border rounded-[32px] p-8`}>
-          <div className="flex items-center gap-3 mb-6">
-            <KeyRound className="text-gold" size={28} />
-            <h1 className="text-xl font-bold text-white">Pannello Servizi</h1>
-          </div>
-          <p className="text-sm text-gray-500 mb-4">
-            Inserisci il secret configurato sul PC del locale (variabile d'ambiente <code className="text-gold">ADMIN_SECRET</code> di <code className="text-gold">admin-server</code>).
-          </p>
-          <input
-            type="password"
-            value={secretDraft}
-            onChange={e => setSecretDraft(e.target.value)}
-            placeholder="Secret pannello sistema"
-            className={`w-full ${'bg-charcoal border-surface-light focus:border-gold'} border rounded-xl py-3 px-4 text-white outline-none mb-4`}
-          />
-          <button
-            onClick={saveSecret}
-            className={`w-full ${'bg-gold text-black'} font-bold py-3 rounded-xl`}
-          >
-            Salva e connetti
-          </button>
-          <Link to="/settings" className="block text-center text-xs text-gray-500 hover:text-white mt-4">
-            <ArrowLeft size={14} className="inline mr-1" /> Torna a Impostazioni
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className={`min-h-screen ${'bg-charcoal text-gray-300'} font-sans p-4 md:p-10`}>
@@ -226,10 +183,8 @@ export default function SystemPanelView() {
 
         {authError && (
           <div className="mb-6 p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-400 text-sm font-bold">
-            Secret non valido o server non raggiungibile. Controlla che il valore corrisponda a <code>ADMIN_SECRET</code> sul PC del locale, oppure che <code>admin-server</code> sia in esecuzione.
-            <button onClick={() => { setSetting(SETTINGS_KEYS.systemPanelSecret, ''); setSecretState(''); }} className="block mt-2 underline">
-              Reimposta secret
-            </button>
+            Accesso negato: serve il PIN di un amministratore. Esci e rientra col tuo PIN; se il problema resta,
+            controlla che <code>admin-server</code> sia in esecuzione.
           </div>
         )}
 

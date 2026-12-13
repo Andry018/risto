@@ -190,19 +190,16 @@ fi
 # WA agent (WhatsApp): chiavi casuali generate al primo setup
 WA_ENV="$RISTO_BASE/asporto-app/wa-agent/.env"
 if [ ! -f "$WA_ENV" ]; then
-  sed -e "s|cambiami-chiave-lunga-casuale|$(openssl rand -hex 24)|"       -e "s|cambiami-token-tablet|$(openssl rand -hex 16)|"       -e "s|cambiami-segreto-webhook|$(openssl rand -hex 24)|"       -e "s|cambiami-password-db|$(openssl rand -hex 16)|"       "${WA_ENV}.example" > "$WA_ENV"
+  sed -e "s|cambiami-chiave-lunga-casuale|$(openssl rand -hex 24)|"       -e "s|cambiami-segreto-webhook|$(openssl rand -hex 24)|"       -e "s|cambiami-password-db|$(openssl rand -hex 16)|"       "${WA_ENV}.example" > "$WA_ENV"
   chmod 600 "$WA_ENV"
-  info "wa-agent/.env creato. Token tablet: $(grep '^WA_ACCESS_TOKEN=' "$WA_ENV" | cut -d= -f2)"
+  info "wa-agent/.env creato."
 fi
 
 # Admin server secrets
 SECRETS_FILE="$RISTO_BASE/admin-server/secrets.env"
 if [ ! -f "$SECRETS_FILE" ]; then
-  RANDOM_SECRET=$(openssl rand -hex 24)
-  echo "ADMIN_SECRET=${RANDOM_SECRET}" > "$SECRETS_FILE"
-  echo "RISTO_BASE=${RISTO_BASE}" >> "$SECRETS_FILE"
-  warn "ADMIN_SECRET generato automaticamente: ${RANDOM_SECRET}"
-  warn "Annotarlo — serve nella pagina 'Pannello Sistema' della webapp."
+  # Niente secret: il Pannello Sistema accetta il PIN di un amministratore (shared/staff-token.js)
+  echo "RISTO_BASE=${RISTO_BASE}" > "$SECRETS_FILE"
 fi
 
 # ---------------------------------------------------------------------------
@@ -237,7 +234,7 @@ echo ""
 echo "  Prossimi passi:"
 echo "  1. Configurare $RISTO_BASE/asporto-app/print-agent/.env  (IP stampante)"
 echo "  2. Configurare $RISTO_BASE/asporto-app/ecr-agent/.env    (IP PAX A35 + Custom)"
-echo "  3. Verificare $RISTO_BASE/admin-server/secrets.env        (ADMIN_SECRET)"
+echo "  3. Pannello Sistema / storno carte / WhatsApp: basta entrare col PIN di un amministratore"
 echo "  4. (Opzionale) Certificato SSL: apt install certbot python3-certbot-nginx"
 echo "                                   certbot --nginx -d <dominio>"
 echo ""

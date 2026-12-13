@@ -5,7 +5,7 @@ import { useToast } from '../Toast';
 import { toLocalISODate } from '../../lib/dateUtils';
 import { reverseCardPayment } from '../../lib/ecrAgent';
 import {
-  fetchCardPayments, markReversed, resolveUnknown, getAdminSecret,
+  fetchCardPayments, markReversed, resolveUnknown,
   type CardPayment, type CardPaymentOutcome,
 } from '../../lib/cardPayments';
 
@@ -64,11 +64,6 @@ export default function PagamentiCartaSection() {
   }
 
   async function handleEcrReversal(r: CardPayment) {
-    const secret = getAdminSecret();
-    if (!secret) {
-      addToast({ type: 'error', title: 'Secret mancante', message: 'Inserisci il secret nel Pannello Sistema (/servizi) per stornare dal gestionale' });
-      return;
-    }
     const ok = await confirm({
       title: 'Stornare il pagamento?',
       message: `${euro(r.importo)} — ${r.riferimento} (${time(r.created_at)}, STAN ${r.stan}). L'importo verrà restituito sulla carta del cliente.`,
@@ -77,7 +72,7 @@ export default function PagamentiCartaSection() {
     });
     if (!ok) return;
     await run(r.id, async () => {
-      const res = await reverseCardPayment(r.stan!, secret);
+      const res = await reverseCardPayment(r.stan!);
       if (!res.ok) throw new Error(`${res.error || 'Storno rifiutato'} — se serve, stornalo dal terminale e poi "Segna stornato"`);
       await markReversed(r.id, 'ECR');
       addToast({ type: 'success', title: 'Stornato', message: `${euro(r.importo)} restituiti` });

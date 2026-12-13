@@ -59,6 +59,9 @@ Lingua del progetto: **italiano** (UI, commenti, commit).
   o nei `.env` degli agent.
 - Auth staff: PIN verificato dal server (`staff_verify_pin`, hash bcrypt), il client riceve un JWT staff
   (`iss=risto-staff`). Tutte le rotte staff stanno dentro `<Route element={<StaffPinGuard/>}>`.
+- Agent sul server (admin-server, ecr-agent, wa-agent): accesso col token del PIN (`Authorization: Bearer`,
+  `staffAuthHeaders()` nel client), verificato da `shared/staff-token.js` col JWT secret in `/opt/risto/supabase/.env`.
+  Niente secret condivisi da copiare sui dispositivi.
 - Non modificare `.env`, keystore o `package-lock.json` a mano (bloccato da `.claude/hooks/protect-files.js`).
 
 ## Hardware / contesto

@@ -50,6 +50,15 @@ export function getStaffToken(): string | null {
   return claims && claims.exp * 1000 > Date.now() ? token : null;
 }
 
+/**
+ * Header per gli agent sul server (Pannello Sistema, POS carte, WhatsApp): mandano il token del PIN,
+ * che verificano col JWT secret di Supabase. Così sui dispositivi non va incollato nessun secret.
+ */
+export function staffAuthHeaders(): Record<string, string> {
+  const token = getStaffToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export function setStaffToken(token: string | null): void {
   try {
     if (token) localStorage.setItem(STAFF_TOKEN_KEY, token);

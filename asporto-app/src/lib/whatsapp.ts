@@ -1,13 +1,18 @@
 /**
  * Client per il WA Agent locale (WhatsApp via Evolution API).
- * Il token di accesso è salvato SOLO nel localStorage del dispositivo (mai in `impostazioni`,
- * che è leggibile con la anon key): le chat contengono dati personali dei clienti.
+ * Accesso col token del PIN (amministratore o cameriere): l'agent lo verifica col JWT secret di
+ * Supabase, quindi sui dispositivi non va inserito nessun token a parte.
  */
 
 import { useEffect, useState } from 'react';
+import { getStaffToken, decodeStaffToken } from './supabase';
 
 const WA_URL = '/wa-agent';
-const TOKEN_KEY = 'risto_wa_token';
+/** Ruoli che possono usare WhatsApp (come la rotta /whatsapp e il wa-agent) */
+const WA_ROLES = ['admin', 'waiter'];
+
+// Il vecchio token manuale non serve più: lo togliamo dai dispositivi che l'avevano salvato
+try { localStorage.removeItem('risto_wa_token'); } catch { /* storage bloccato */ }
 
 export type WaConnectionState = 'open' | 'connecting' | 'close' | 'missing';
 
@@ -50,16 +55,12 @@ export class WaError extends Error {
   }
 }
 
+/** Token del PIN se l'operatore collegato può usare WhatsApp, altrimenti '' (WhatsApp disattivato su questo dispositivo). */
 export function getWaToken(): string {
-  try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
-}
-
-export function setWaToken(token: string): void {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch { // storage bloccato (navigazione privata): token solo per la sessione
-  }
+  const token = getStaffToken();
+  if (!token) return '';
+  const role = decodeStaffToken(token)?.staff_role ?? '';
+  return WA_ROLES.includes(role) ? token : '';
 }
 
 async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
@@ -67,7 +68,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
   try {
     res = await fetch(`${WA_URL}${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json', 'X-Wa-Token': getWaToken() },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getWaToken()}` },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {

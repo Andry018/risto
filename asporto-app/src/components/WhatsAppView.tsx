@@ -10,7 +10,7 @@ import { toLocalISODate } from '../lib/dateUtils';
 import { newUniqueId } from '../lib/id';
 import { SETTINGS_KEYS, useSetting } from '../lib/appSettings';
 import {
-  waApi, subscribeWa, getWaToken, setWaToken, WaError, formatPhone, phonesMatch, chatTitle, messagePreview, kindLabel,
+  waApi, subscribeWa, getWaToken, WaError, formatPhone, phonesMatch, chatTitle, messagePreview, kindLabel,
   type WaChat, type WaMessage, type WaConnectionState,
 } from '../lib/whatsapp';
 import { useToast } from './Toast';
@@ -31,7 +31,8 @@ export default function WhatsAppView() {
   const { confirm } = useConfirm();
   const { prompt } = usePrompt();
 
-  const [token, setToken] = useState(getWaToken);
+  // Token del PIN (amministratore o cameriere): niente token WhatsApp da inserire a mano
+  const [token] = useState(getWaToken);
   const [connState, setConnState] = useState<WaConnectionState | 'loading' | 'error'>('loading');
   const [connError, setConnError] = useState('');
   const [qr, setQr] = useState<string | null>(null);
@@ -62,14 +63,13 @@ export default function WhatsAppView() {
 
   const handleError = useCallback((err: unknown) => {
     if (err instanceof WaError && err.status === 401) {
-      setWaToken('');
-      setToken('');
-      addToast({ type: 'error', title: 'Token WhatsApp non valido', message: 'Reinseriscilo per questo dispositivo' });
+      setConnState('error');
+      setConnError('Accesso non autorizzato: esci e rientra col tuo PIN');
       return;
     }
     setConnState('error');
     setConnError(err instanceof Error ? err.message : 'Errore sconosciuto');
-  }, [addToast]);
+  }, []);
 
   const loadChats = useCallback(async () => {
     try { setChats(await waApi.chats()); } catch (err) { handleError(err); }
@@ -262,7 +262,7 @@ export default function WhatsAppView() {
   }, [chats, search]);
 
   if (!token) {
-    return <TokenSetup onBack={() => navigate('/')} onSave={t => { setWaToken(t); setToken(t); setConnState('loading'); }} />;
+    return <NoAccess onBack={() => navigate('/')} />;
   }
 
   return (
@@ -311,7 +311,6 @@ export default function WhatsAppView() {
           connecting={connecting}
           onConnect={() => void handleConnect()}
           onRetry={() => { setConnState('loading'); void refreshStatus(); }}
-          onChangeToken={() => { setWaToken(''); setToken(''); }}
         />
       ) : (
         <div className="flex-1 min-h-0 flex relative">
@@ -501,42 +500,23 @@ function reservationDateLabel(iso: string): string {
 // Sotto-componenti
 // ---------------------------------------------------------------------------
 
-function TokenSetup({ onSave, onBack }: { onSave: (token: string) => void; onBack: () => void }) {
-  const [value, setValue] = useState('');
+function NoAccess({ onBack }: { onBack: () => void }) {
   return (
     <div className="h-dvh bg-charcoal text-white flex items-center justify-center p-6">
-      <form
-        onSubmit={e => { e.preventDefault(); if (value.trim()) onSave(value.trim()); }}
-        className="w-full max-w-md bg-surface border border-surface-light rounded-3xl p-8 space-y-5"
-      >
+      <div className="w-full max-w-md bg-surface border border-surface-light rounded-3xl p-8 space-y-5">
         <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
           <KeyRound size={28} />
         </div>
         <div>
-          <h1 className="text-2xl font-black">Attiva WhatsApp</h1>
+          <h1 className="text-2xl font-black">WhatsApp</h1>
           <p className="text-sm text-gray-400 mt-2">
-            Inserisci il token di accesso (<code className="text-gold">WA_ACCESS_TOKEN</code> in
-            {' '}<code className="text-gold">wa-agent/.env</code> sul server). Viene salvato solo su questo dispositivo.
+            WhatsApp si usa entrando col PIN di un amministratore o di un cameriere. Esci e rientra col tuo PIN.
           </p>
         </div>
-        <input
-          type="password"
-          value={value}
-          onChange={e => setValue(e.target.value)}
-          placeholder="Token di accesso"
-          aria-label="Token di accesso WhatsApp"
-          autoFocus
-          className="w-full bg-charcoal border border-surface-light rounded-xl py-3 px-4 text-sm outline-none focus:border-gold placeholder:text-gray-400"
-        />
-        <div className="flex gap-3">
-          <button type="button" onClick={onBack} className="flex-1 py-3 rounded-xl border border-surface-light text-gray-400 hover:text-white transition cursor-pointer">
-            Indietro
-          </button>
-          <button type="submit" disabled={!value.trim()} className="flex-1 py-3 rounded-xl bg-gold text-black font-semibold hover:bg-gold-hover disabled:opacity-40 transition cursor-pointer">
-            Salva
-          </button>
-        </div>
-      </form>
+        <button type="button" onClick={onBack} className="w-full py-3 rounded-xl border border-surface-light text-gray-400 hover:text-white transition cursor-pointer">
+          Indietro
+        </button>
+      </div>
     </div>
   );
 }
@@ -557,14 +537,13 @@ function ConnectionPill({ state }: { state: WaConnectionState | 'loading' | 'err
   );
 }
 
-function ConnectPanel({ state, error, qr, connecting, onConnect, onRetry, onChangeToken }: {
+function ConnectPanel({ state, error, qr, connecting, onConnect, onRetry }: {
   state: WaConnectionState | 'loading' | 'error';
   error: string;
   qr: string | null;
   connecting: boolean;
   onConnect: () => void;
   onRetry: () => void;
-  onChangeToken: () => void;
 }) {
   if (state === 'loading') {
     return <div className="flex-1 flex items-center justify-center text-gray-400"><Loader2 className="animate-spin" /></div>;
@@ -578,7 +557,6 @@ function ConnectPanel({ state, error, qr, connecting, onConnect, onRetry, onChan
           <p className="text-xs text-gray-400">Controlla sul server: <code className="text-gold">systemctl status risto-wa</code> e <code className="text-gold">docker ps</code> (container risto-evolution).</p>
           <div className="flex gap-3 justify-center">
             <button onClick={onRetry} className="px-5 py-2.5 rounded-xl bg-gold text-black font-semibold hover:bg-gold-hover transition cursor-pointer">Riprova</button>
-            <button onClick={onChangeToken} className="px-5 py-2.5 rounded-xl border border-surface-light text-gray-400 hover:text-white transition cursor-pointer">Cambia token</button>
           </div>
         </div>
       </div>

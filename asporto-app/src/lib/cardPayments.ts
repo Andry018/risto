@@ -7,7 +7,6 @@
 import { supabase } from './supabase';
 import { newUniqueId } from './id';
 import { getCurrentUser } from './staffAuth';
-import { getSetting, SETTINGS_KEYS } from './appSettings';
 import type { PaymentResult } from './ecrAgent';
 
 export type CardPaymentOutcome = 'APPROVATO' | 'RIFIUTATO' | 'NON_ESEGUITO' | 'SCONOSCIUTO';
@@ -129,9 +128,4 @@ export async function resolveUnknown(id: string, esito: 'APPROVATO' | 'NON_ESEGU
     .update({ esito, errore: `Esito verificato a mano sul POS${who ? ` da ${who}` : ''}` })
     .eq('id', id).eq('esito', 'SCONOSCIUTO');
   if (error) throw new Error(error.message);
-}
-
-/** Secret del Pannello Sistema: richiesto dall'ECR agent per lo storno */
-export function getAdminSecret(): string {
-  return getSetting(SETTINGS_KEYS.systemPanelSecret, '');
 }

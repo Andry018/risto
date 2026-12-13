@@ -37,13 +37,9 @@ const CUSTOM_HOST      = process.env.CUSTOM_HOST      || '192.168.1.51';
 const CUSTOM_PORT      = Number(process.env.CUSTOM_PORT || 9100);
 const CUSTOM_TIMEOUT   = Number(process.env.CUSTOM_TIMEOUT || 10000);        // ms
 
-// Storno (/cancel): stesso secret del Pannello Sistema (admin-server). Senza, lo storno è disabilitato.
-const ADMIN_SECRET = process.env.ADMIN_SECRET || '';
-function secretMatches(value) {
-  if (typeof value !== 'string' || !ADMIN_SECRET) return false;
-  const a = Buffer.from(value), b = Buffer.from(ADMIN_SECRET);
-  return a.length === b.length && require('node:crypto').timingSafeEqual(a, b);
-}
+// Accesso: token dello staff (PIN nel gestionale), verificato col JWT secret di Supabase.
+// Pagamenti/stato: qualsiasi operatore. Storno e diagnosi: solo amministratore.
+const { staffFromRequest } = require(path.join(__dirname, '..', '..', 'shared', 'staff-token.js'));
 
 // ---------------------------------------------------------------------------
 // Costanti protocollo ECR17 (Nexi LAN Integration)
@@ -669,7 +665,7 @@ function readBody(req) {
 const server = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin',  '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Admin-Secret');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
   if (req.method === 'OPTIONS') { res.statusCode = 204; return res.end(); }
 
@@ -686,10 +682,15 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  // Tutto il resto solo per lo staff collegato col PIN
+  if (!staffFromRequest(req)) {
+    return jsonResponse(res, 401, { ok: false, error: 'Accesso non autorizzato: rientra col PIN nel gestionale' });
+  }
+
   // GET /diag — prova ogni variante di LRC con la richiesta di stato 's' (NON muove soldi)
   if (req.method === 'GET' && pathname === '/diag') {
-    if (ADMIN_SECRET && !secretMatches(req.headers['x-admin-secret'])) {
-      return jsonResponse(res, 401, { ok: false, error: 'Secret non valido' });
+    if (!staffFromRequest(req, ['admin'])) {
+      return jsonResponse(res, 401, { ok: false, error: 'Serve il PIN di un amministratore' });
     }
     if (currentTx) return jsonResponse(res, 409, { ok: false, error: 'Transazione in corso' });
     const results = {};
@@ -813,11 +814,8 @@ const server = http.createServer(async (req, res) => {
 
   // POST /cancel — storna una transazione (serve lo STAN restituito da /pay)
   if (req.method === 'POST' && pathname === '/cancel') {
-    if (!ADMIN_SECRET) {
-      return jsonResponse(res, 503, { ok: false, error: 'Storno da gestionale disabilitato: imposta ADMIN_SECRET in ecr-agent/.env' });
-    }
-    if (!secretMatches(req.headers['x-admin-secret'])) {
-      return jsonResponse(res, 401, { ok: false, error: 'Secret non valido: inseriscilo nel Pannello Sistema' });
+    if (!staffFromRequest(req, ['admin'])) {
+      return jsonResponse(res, 401, { ok: false, error: 'Lo storno richiede il PIN di un amministratore' });
     }
     if (currentTx) {
       return jsonResponse(res, 409, { ok: false, error: 'Transazione in corso, impossibile stornare ora' });

@@ -127,18 +127,18 @@ export const SETTINGS_KEYS = {
   theme:             'app_theme',
   publishMenuUrl:    'risto_setting_publish_menu_url',
   publishMenuSecret: 'risto_setting_publish_menu_secret',
-  systemPanelSecret: 'risto_setting_system_panel_secret',
   ecrAgentUrl:       'risto_setting_ecr_agent_url',
   whatsappQuickReplies: 'risto_setting_whatsapp_quick_replies',
 } as const;
 
+// Il secret del Pannello Sistema non esiste più (ora basta il PIN di un amministratore): via dai dispositivi
+try { localStorage.removeItem('risto_setting_system_panel_secret'); } catch { /* storage bloccato */ }
+
 /**
  * Segreti: SOLO nel localStorage del dispositivo, mai nella tabella `impostazioni`.
- * La tabella è leggibile con la anon key (pubblica nel bundle) e il gestionale è esposto su internet:
- * chi leggeva il secret del Pannello Sistema poteva stornare pagamenti e modificare i .env.
+ * La tabella è leggibile con la anon key (pubblica nel bundle) e il gestionale è esposto su internet.
  */
 const LOCAL_ONLY_KEYS: ReadonlySet<string> = new Set([
-  SETTINGS_KEYS.systemPanelSecret,
   SETTINGS_KEYS.publishMenuSecret,
 ]);
 

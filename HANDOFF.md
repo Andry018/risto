@@ -1,5 +1,7 @@
 # HANDOFF — Risto (Il Girasole)
 
+> ⚠️ **Documento storico (estate 2026), in gran parte superato.** Stato attuale: `TODO.md`; regole: `CLAUDE.md`.
+
 _Ultima sessione: 2026-08-26. Sessione precedente: 2026-08-22._
 
 ---

@@ -41,10 +41,10 @@ node server.js
 
 ## Autenticazione
 
-Ogni richiesta alle API deve avere l'header `X-Admin-Secret: <ADMIN_SECRET>`.
-Nessuna password utente/utente separata da ricordare — un solo secret condiviso
-tra `admin-server` e la pagina "Pannello Servizi", stesso pattern del
-`PUBLISH_SECRET` del Menu Pubblico.
+Ogni richiesta alle API deve avere `Authorization: Bearer <token staff>`: il token che il
+gestionale riceve quando un **amministratore** entra col PIN. `admin-server` lo verifica col
+JWT secret di Supabase (`shared/staff-token.js`, letto da `/opt/risto/supabase/.env`):
+nessun secret da copiare sui dispositivi. `ADMIN_SECRET` non è più usato.
 
 ## Endpoint API
 

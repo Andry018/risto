@@ -8,7 +8,6 @@ const crypto = require('crypto');
 const PORT       = 4000;
 const IS_WIN     = process.platform === 'win32';
 const BASE       = process.env.RISTO_BASE || (IS_WIN ? 'C:\\risto' : '/opt/risto');
-const ADMIN_SECRET = process.env.ADMIN_SECRET || '';
 const LOG_FILE   = path.join(BASE, IS_WIN ? 'log_git.txt' : 'logs/autopull.log');
 const NGINX_DIR  = path.join(BASE, 'nginx');
 // Script di avvio agenti: .bat su Windows, .sh su Linux
@@ -16,17 +15,11 @@ const AGENT_SCRIPT    = IS_WIN ? path.join(BASE, 'avvia_stampante.bat')       : 
 const AUTOPULL_SCRIPT = IS_WIN ? path.join(BASE, 'autopull.bat')              : path.join(BASE, 'linux', 'autopull.sh');
 
 // ── Auth ────────────────────────────────────────────────
-function timingSafeEqual(a, b) {
-  const bufA = Buffer.from(String(a));
-  const bufB = Buffer.from(String(b));
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
-}
+// Token dello staff (PIN di un amministratore nel gestionale): niente più ADMIN_SECRET da copiare.
+const { staffFromRequest, isConfigured: staffAuthConfigured } = require(path.join(__dirname, '..', 'shared', 'staff-token.js'));
 
 function authenticate(req) {
-  if (!ADMIN_SECRET) return false;
-  const header = req.headers['x-admin-secret'];
-  return typeof header === 'string' && header.length > 0 && timingSafeEqual(header, ADMIN_SECRET);
+  return staffFromRequest(req, ['admin']) !== null;
 }
 
 function requireAuth(req, res) {
@@ -357,10 +350,9 @@ function fileManager({ action, path: rel, content, encoding }) {
 }
 
 // ── Server ──────────────────────────────────────────────
-if (!ADMIN_SECRET) {
-  console.error('[ADMIN] ADMIN_SECRET non impostato: rifiuto di avviarmi per sicurezza.');
-  console.error('[ADMIN] Imposta la variabile d\'ambiente ADMIN_SECRET (stessa stringa da inserire nella pagina "Pannello Sistema" della webapp) prima di avviare.');
-  process.exit(1);
+if (!staffAuthConfigured()) {
+  // Non blocca l'avvio: il pannello risponde 401 finché il secret di Supabase non è leggibile
+  console.error('[ADMIN] JWT secret di Supabase non trovato (supabase/.env o STAFF_JWT_SECRET): ogni richiesta verrà rifiutata.');
 }
 
 const server = http.createServer(router);

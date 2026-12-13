@@ -4,9 +4,14 @@
  */
 
 import { getSetting, SETTINGS_KEYS } from './appSettings';
+import { staffAuthHeaders } from './supabase';
 
 const getEcrUrl = (): string =>
   getSetting(SETTINGS_KEYS.ecrAgentUrl, '/ecr-agent');
+
+/** Ogni chiamata (tranne /health) porta il token del PIN: l'agent rifiuta chi non è collegato */
+const ecrFetch = (path: string, init: RequestInit = {}): Promise<Response> =>
+  fetch(`${getEcrUrl()}${path}`, { ...init, headers: { ...(init.headers as Record<string, string> | undefined), ...staffAuthHeaders() } });
 
 export interface PaymentResult {
   ok: boolean;
@@ -33,13 +38,13 @@ export interface PaymentResult {
 /**
  * Storno di una transazione sul terminale (comando 'S').
  * Secondo la documentazione Nexi vale per l'ultima transazione: le precedenti vanno stornate dal terminale.
- * Richiede il secret del Pannello Sistema (lo storno muove soldi).
+ * Solo per amministratori (lo storno muove soldi): l'agent controlla il ruolo nel token del PIN.
  */
-export async function reverseCardPayment(stan: string, adminSecret: string): Promise<{ ok: boolean; error?: string }> {
+export async function reverseCardPayment(stan: string): Promise<{ ok: boolean; error?: string }> {
   try {
-    const res = await fetch(`${getEcrUrl()}/cancel`, {
+    const res = await ecrFetch('/cancel', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': adminSecret },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ stan }),
     });
     const data = await res.json().catch(() => null) as { ok?: boolean; error?: string } | null;
@@ -71,7 +76,7 @@ export async function payWithCard(
 ): Promise<PaymentResult> {
   // Se fetch lancia (rete del tablet caduta durante l'attesa) l'errore sale al chiamante:
   // l'agent potrebbe aver completato il pagamento → esito sconosciuto.
-  const res = await fetch(`${getEcrUrl()}/pay`, {
+  const res = await ecrFetch('/pay', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ amount, ...opts }),
@@ -99,7 +104,7 @@ export async function payWithCard(
  */
 export async function getTerminalStatus(): Promise<TerminalStatus> {
   try {
-    const res = await fetch(`${getEcrUrl()}/status`, {
+    const res = await ecrFetch('/status', {
       signal: AbortSignal.timeout(5000),
     });
     return await res.json() as TerminalStatus;
@@ -135,7 +140,7 @@ export interface ZReportResult {
  */
 export async function performXReport(): Promise<ZReportResult> {
   try {
-    const res = await fetch(`${getEcrUrl()}/x-report`, {
+    const res = await ecrFetch('/x-report', {
       signal: AbortSignal.timeout(15000),
     });
     return await res.json() as ZReportResult;
@@ -151,7 +156,7 @@ export async function performXReport(): Promise<ZReportResult> {
  */
 export async function performZReport(): Promise<ZReportResult> {
   try {
-    const res = await fetch(`${getEcrUrl()}/z-report`, {
+    const res = await ecrFetch('/z-report', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
@@ -181,7 +186,7 @@ export async function printFiscalReceipt(opts: {
   authCode?: string;
 }): Promise<{ ok: boolean; error?: string }> {
   try {
-    const res = await fetch(`${getEcrUrl()}/print-receipt`, {
+    const res = await ecrFetch('/print-receipt', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(opts),

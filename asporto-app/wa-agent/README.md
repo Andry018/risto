@@ -7,8 +7,9 @@ Tablet (/whatsapp) ──HTTPS──▶ nginx /wa-agent/ ──▶ wa-agent :878
 ```
 
 - **Evolution API** tiene la sessione WhatsApp (come un "dispositivo collegato", stile WhatsApp Web).
-- **wa-agent** nasconde l'API key di Evolution e chiede un token (`WA_ACCESS_TOKEN`) a ogni tablet:
-  il gestionale è esposto su internet e le chat contengono dati dei clienti.
+- **wa-agent** nasconde l'API key di Evolution e accetta solo chi è entrato nel gestionale col PIN
+  (amministratore o cameriere): il gestionale è esposto su internet e le chat contengono dati dei clienti.
+  Il token del PIN è verificato col JWT secret di Supabase (`shared/staff-token.js`): niente chiavi da copiare sui tablet.
 
 ## Installazione sul CT (una volta)
 
@@ -34,7 +35,7 @@ cp /opt/risto/linux/nginx.conf /etc/nginx/nginx.conf && nginx -t && systemctl re
 
 ## Primo collegamento
 
-1. Dal tablet: icona **WhatsApp** in dashboard → inserisci il token (`WA_ACCESS_TOKEN`).
+1. Dal tablet, entrato col PIN: icona **WhatsApp** in dashboard.
 2. **Genera QR** → sul telefono del locale: *Impostazioni → Dispositivi collegati → Collega un dispositivo*.
 3. Il telefono deve restare acceso e con internet (come per WhatsApp Web).
 
@@ -45,7 +46,7 @@ cp /opt/risto/linux/nginx.conf /etc/nginx/nginx.conf && nginx -t && systemctl re
 | "WhatsApp non raggiungibile" | `systemctl status risto-wa`, `tail -50 /opt/risto/logs/wa.log`, `docker ps` |
 | Messaggi nuovi non arrivano in tempo reale | Il container deve raggiungere l'host: `docker exec risto-evolution wget -qO- http://host.docker.internal:8789/health`. Se il firewall blocca, aprire la 8789 verso la rete docker (172.16.0.0/12) |
 | QR non compare / scade | Premi "Nuovo QR"; se persiste aggiorna l'immagine: `docker compose pull && docker compose up -d` |
-| Token non valido | Il tablet torna alla schermata token: reinserirlo |
+| "Accesso non autorizzato" | Rientrare col PIN (amministratore o cameriere). Se succede a tutti: il JWT secret deve essere in `/opt/risto/supabase/.env` (`SUPABASE_AUTH_JWT_SECRET`) |
 
 Note:
 - Rischio ban: usare WhatsApp per rispondere ai clienti va bene; **non** fare invii massivi/pubblicitari.

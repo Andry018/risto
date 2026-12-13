@@ -12,11 +12,12 @@
  *   POST /send              — invia testo { jid, text }
  *   POST /read              — segna come letti { jid, ids: [] }
  *   GET  /media?id=         — scarica foto/sticker di un messaggio (base64)
- *   GET  /events?token=     — eventi in tempo reale (SSE)
+ *   GET  /events?token=     — eventi in tempo reale (SSE; token staff in query, EventSource non manda header)
  *   POST /webhook/<secret>  — chiamato da Evolution API (nuovi messaggi, QR, connessione)
  *
- * Tutte le rotte (tranne /health e /webhook) richiedono il token WA_ACCESS_TOKEN
- * nell'header X-Wa-Token: le chat contengono dati dei clienti e il gestionale è esposto su internet.
+ * Tutte le rotte (tranne /health e /webhook) richiedono il token dello staff (PIN nel gestionale,
+ * amministratore o cameriere) in `Authorization: Bearer …`: le chat contengono dati dei clienti e il
+ * gestionale è esposto su internet. Il token è verificato col JWT secret di Supabase (shared/staff-token.js).
  */
 
 'use strict';
@@ -44,8 +45,10 @@ const PORT           = Number(process.env.WA_PORT || 8789);
 const EVO_URL        = (process.env.EVOLUTION_URL || 'http://127.0.0.1:8085').replace(/\/+$/, '');
 const EVO_KEY        = process.env.EVOLUTION_API_KEY || '';
 const INSTANCE       = process.env.EVOLUTION_INSTANCE || 'risto';
-const ACCESS_TOKEN   = process.env.WA_ACCESS_TOKEN || '';
 const WEBHOOK_SECRET = process.env.WA_WEBHOOK_SECRET || '';
+// Chi può usare WhatsApp dal gestionale (stessi ruoli della rotta /whatsapp)
+const WA_ROLES = ['admin', 'waiter'];
+const { staffFromRequest } = require(path.join(__dirname, '..', '..', 'shared', 'staff-token.js'));
 // URL con cui il container Evolution raggiunge questo agent (host-gateway di Docker)
 const WEBHOOK_URL    = process.env.WA_WEBHOOK_URL || `http://host.docker.internal:${PORT}/webhook/${WEBHOOK_SECRET}`;
 const WEBHOOK_EVENTS = ['MESSAGES_UPSERT', 'MESSAGES_UPDATE', 'SEND_MESSAGE', 'CONNECTION_UPDATE', 'QRCODE_UPDATED'];
@@ -294,7 +297,7 @@ function sendTarget(jid) {
 const server = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Wa-Token');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
   const url = new URL(req.url || '/', 'http://127.0.0.1');
@@ -302,7 +305,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (route === 'GET /health') {
-      return json(res, 200, { ok: true, instance: INSTANCE, configured: !!(EVO_KEY && ACCESS_TOKEN) });
+      return json(res, 200, { ok: true, instance: INSTANCE, configured: !!EVO_KEY });
     }
 
     if (req.method === 'POST' && url.pathname.startsWith('/webhook/')) {
@@ -311,12 +314,13 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
 
-    if (!ACCESS_TOKEN || !EVO_KEY) {
-      return json(res, 503, { ok: false, error: 'WA agent non configurato: imposta WA_ACCESS_TOKEN e EVOLUTION_API_KEY in wa-agent/.env' });
+    if (!EVO_KEY) {
+      return json(res, 503, { ok: false, error: 'WA agent non configurato: imposta EVOLUTION_API_KEY in wa-agent/.env' });
     }
     // Il token in query è ammesso solo per /events: EventSource non può mandare header
-    const token = req.headers['x-wa-token'] || (route === 'GET /events' ? url.searchParams.get('token') : '');
-    if (!safeEqual(token, ACCESS_TOKEN)) return json(res, 401, { ok: false, error: 'Token WhatsApp non valido' });
+    if (!staffFromRequest(req, WA_ROLES, { allowQuery: route === 'GET /events' })) {
+      return json(res, 401, { ok: false, error: 'Accesso non autorizzato: rientra col PIN nel gestionale' });
+    }
 
     switch (route) {
       case 'GET /events': {
@@ -416,7 +420,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, process.env.WA_BIND || '0.0.0.0', () => {
   log(`WA agent su :${PORT} → Evolution ${EVO_URL}, istanza '${INSTANCE}'`);
-  if (!ACCESS_TOKEN || !EVO_KEY) log('ATTENZIONE: WA_ACCESS_TOKEN / EVOLUTION_API_KEY mancanti');
+  if (!EVO_KEY) log('ATTENZIONE: EVOLUTION_API_KEY mancante');
   // Se l'istanza esiste già (riavvio), riallinea il webhook: l'URL potrebbe essere cambiato
   getState()
     .then(state => state !== 'missing' ? configureWebhook() : undefined)

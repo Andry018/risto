@@ -5,7 +5,7 @@ import {
   Code 
 } from 'lucide-react';
 import { useToast } from './Toast';
-import { getSetting, SETTINGS_KEYS } from '../lib/appSettings';
+import { staffAuthHeaders } from '../lib/supabase';
 
 // Servito da admin-server (gira sul CT, vede /opt/risto), stessa auth del Pannello Sistema
 const FILE_MANAGER_URL = '/admin/api/files';
@@ -29,27 +29,25 @@ export default function FileManagerView() {
   // Solo addToast (stabile): l'oggetto di useToast() cambia a ogni toast e
   // metterlo nelle dipendenze di loadFiles causava un loop di richieste sugli errori
   const { addToast } = useToast();
-  const secret = getSetting(SETTINGS_KEYS.systemPanelSecret, '');
 
   const api = async (action: string, path: string, data?: Record<string, unknown>) => {
     const res = await fetch(FILE_MANAGER_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Admin-Secret': secret,
+        ...staffAuthHeaders(),
       },
       body: JSON.stringify({ action, path, ...data })
     });
     const body = await res.json().catch(() => null);
     if (!res.ok || !body?.ok) {
-      if (res.status === 401) throw new Error('Secret non valido: controllalo in Impostazioni → Sistema');
+      if (res.status === 401) throw new Error('Accesso negato: serve il PIN di un amministratore');
       throw new Error(body?.error || `HTTP ${res.status}`);
     }
     return body;
   };
 
   const loadFiles = useCallback(async () => {
-    if (!secret) return;
     setLoading(true);
     try {
       const res = await api('list', currentPath);
@@ -67,7 +65,7 @@ export default function FileManagerView() {
     } finally {
       setLoading(false);
     }
-  }, [currentPath, showHidden, addToast, secret]);
+  }, [currentPath, showHidden, addToast]);
 
   useEffect(() => {
     loadFiles();
@@ -190,17 +188,6 @@ export default function FileManagerView() {
   const filteredFiles = searchQuery 
     ? files.filter(f => f.name.toLowerCase().includes(searchQuery.toLowerCase()))
     : files;
-
-  if (!secret) {
-    return (
-      <div className="h-full flex items-center justify-center p-6 text-center">
-        <p className="text-sm text-gray-400 max-w-sm">
-          Il File Manager usa lo stesso secret del <a href="/servizi" className="text-gold underline">Pannello Sistema</a>.
-          Inseriscilo lì (valore di <code className="text-gold">ADMIN_SECRET</code> di admin-server) e torna qui.
-        </p>
-      </div>
-    );
-  }
 
   return (
     <div className="h-full flex flex-col bg-charcoal text-white">
