@@ -39,7 +39,7 @@ const CUSTOM_TIMEOUT   = Number(process.env.CUSTOM_TIMEOUT || 10000);        // 
 
 // Accesso: token dello staff (PIN nel gestionale), verificato col JWT secret di Supabase.
 // Pagamenti/stato: qualsiasi operatore. Storno e diagnosi: solo amministratore.
-const { staffFromRequest } = require(path.join(__dirname, '..', '..', 'shared', 'staff-token.js'));
+const { staffFromRequest, isConfigured: staffAuthConfigured } = require(path.join(__dirname, '..', '..', 'shared', 'staff-token.js'));
 
 // ---------------------------------------------------------------------------
 // Costanti protocollo ECR17 (Nexi LAN Integration)
@@ -679,6 +679,7 @@ const server = http.createServer(async (req, res) => {
       paxHost: PAX_HOST,
       paxPort: PAX_PORT,
       busy:    !!currentTx,
+      staffAuth: staffAuthConfigured(),   // false = JWT secret non trovato: tutto il resto risponde 401
     });
   }
 

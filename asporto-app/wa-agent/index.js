@@ -48,7 +48,7 @@ const INSTANCE       = process.env.EVOLUTION_INSTANCE || 'risto';
 const WEBHOOK_SECRET = process.env.WA_WEBHOOK_SECRET || '';
 // Chi può usare WhatsApp dal gestionale (stessi ruoli della rotta /whatsapp)
 const WA_ROLES = ['admin', 'waiter'];
-const { staffFromRequest } = require(path.join(__dirname, '..', '..', 'shared', 'staff-token.js'));
+const { staffFromRequest, isConfigured: staffAuthConfigured } = require(path.join(__dirname, '..', '..', 'shared', 'staff-token.js'));
 // URL con cui il container Evolution raggiunge questo agent (host-gateway di Docker)
 const WEBHOOK_URL    = process.env.WA_WEBHOOK_URL || `http://host.docker.internal:${PORT}/webhook/${WEBHOOK_SECRET}`;
 const WEBHOOK_EVENTS = ['MESSAGES_UPSERT', 'MESSAGES_UPDATE', 'SEND_MESSAGE', 'CONNECTION_UPDATE', 'QRCODE_UPDATED'];
@@ -305,7 +305,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (route === 'GET /health') {
-      return json(res, 200, { ok: true, instance: INSTANCE, configured: !!EVO_KEY });
+      return json(res, 200, { ok: true, instance: INSTANCE, configured: !!EVO_KEY, staffAuth: staffAuthConfigured() });
     }
 
     if (req.method === 'POST' && url.pathname.startsWith('/webhook/')) {
