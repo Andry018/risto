@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import type { Tavolo, Reservation } from '../types/entities';
+import { AlertTriangle } from 'lucide-react';
 import {
   Sun, Map as MapIcon, ChefHat, Calculator, CalendarDays,
   FilePlus, Zap, History, PauseCircle, Package, Users,
@@ -14,6 +15,7 @@ import ChangelogModal from './ChangelogModal';
 import Dialog from './Dialog';
 import { useWaUnread } from '../lib/whatsapp';
 import { syncManager } from '../lib/OfflineSync';
+import { STATO_TAVOLO, statoTavolo, minutiDa, durataBreve } from '../lib/tableStatus';
 import { salaDi } from '../lib/salas';
 import { confirmedFor, pickReservation } from '../lib/tableReservations';
 
@@ -155,7 +157,7 @@ export default function StaffDashboard() {
           </div>
           <div>
              <h1 className="text-[26px] md:text-[28px] font-serif tracking-widest text-[#f5f5f5] leading-tight">{restaurantName}</h1>
-             <p className="text-[10px] tracking-[0.2em] text-gold uppercase font-semibold">
+             <p className="text-[12px] tracking-[0.2em] text-gold uppercase font-semibold">
                {section === 'hub' ? restaurantTagline : 'Sala'}
              </p>
           </div>
@@ -164,7 +166,7 @@ export default function StaffDashboard() {
           <div className="hidden md:flex items-center gap-3 mr-2">
             <div className="text-right">
               <p className="text-xl font-black text-white leading-none tabular-nums">{timeStr}</p>
-              <p className="text-[10px] font-bold text-gray-400 capitalize mt-0.5">{dateStr}</p>
+              <p className="text-[12px] font-bold text-gray-400 capitalize mt-0.5">{dateStr}</p>
             </div>
             <Clock size={22} className="text-gold" />
           </div>
@@ -177,7 +179,7 @@ export default function StaffDashboard() {
           >
             <MessageCircle size={28} strokeWidth={1.5} />
             {waUnread > 0 && (
-              <span className="absolute -top-1.5 -right-2 min-w-[1.25rem] h-5 px-1 rounded-full bg-emerald-500 text-black text-[11px] font-bold flex items-center justify-center ring-2 ring-charcoal">
+              <span className="absolute -top-1.5 -right-2 min-w-[1.25rem] h-5 px-1 rounded-full bg-emerald-500 text-black text-[12px] font-bold flex items-center justify-center ring-2 ring-charcoal">
                 {waUnread > 99 ? '99+' : waUnread}
               </span>
             )}
@@ -278,7 +280,7 @@ export default function StaffDashboard() {
             <div className="flex justify-between items-start mb-5 shrink-0">
                <div>
                   <h2 className="text-xl font-bold text-white mb-1">MAPPA</h2>
-                  <p className="text-[11px] text-gold">Tocca un tavolo per aprirlo</p>
+                  <p className="text-[12px] text-gold">Tocca un tavolo per aprirlo</p>
                </div>
                <div className="text-gold">
                   <MapIcon size={30} strokeWidth={1.5} />
@@ -289,7 +291,7 @@ export default function StaffDashboard() {
               {tableGroups.map(([sala, list]) => (
                 <div key={sala}>
                   {tableGroups.length > 1 && (
-                    <p className="text-[10px] font-bold tracking-widest text-gray-400 uppercase mb-2">{sala}</p>
+                    <p className="text-[12px] font-bold tracking-widest text-gray-400 uppercase mb-2">{sala}</p>
                   )}
                   <div className="grid grid-cols-3 xl:grid-cols-4 gap-2">
                     {list.map(t => (
@@ -307,7 +309,7 @@ export default function StaffDashboard() {
                 </div>
               ))}
               {tables.length === 0 && !loading && (
-                <div className="text-center text-[11px] text-gray-400 py-4">Nessun tavolo</div>
+                <div className="text-center text-[12px] text-gray-400 py-4">Nessun tavolo</div>
               )}
             </div>
 
@@ -323,7 +325,7 @@ export default function StaffDashboard() {
             <div className="flex justify-between items-start mb-5 shrink-0">
                <div>
                   <h2 className="text-xl font-bold text-white mb-1">POS</h2>
-                  <p className="text-[11px] text-gold">Conti senza tavolo e storico</p>
+                  <p className="text-[12px] text-gold">Conti senza tavolo e storico</p>
                </div>
                <div className="text-gold">
                   <Calculator size={30} strokeWidth={1.5} />
@@ -348,7 +350,7 @@ export default function StaffDashboard() {
             <div className="flex justify-between items-start mb-5 shrink-0">
                <div>
                   <h2 className="text-xl font-bold text-white mb-1">PRENOTAZIONI</h2>
-                  <p className="text-[11px] text-gold">Visualizza & gestisci prenotazioni</p>
+                  <p className="text-[12px] text-gold">Visualizza & gestisci prenotazioni</p>
                </div>
                <div className="text-gold">
                   <CalendarDays size={30} strokeWidth={1.5} />
@@ -356,8 +358,8 @@ export default function StaffDashboard() {
             </div>
 
             <div className="flex justify-between items-center mb-4 shrink-0">
-                <span className="text-[10px] font-bold tracking-widest text-gray-400 uppercase">OGGI</span>
-                <span className="text-[11px] text-gray-400 capitalize">{dateStr}</span>
+                <span className="text-[12px] font-bold tracking-widest text-gray-400 uppercase">OGGI</span>
+                <span className="text-[12px] text-gray-400 capitalize">{dateStr}</span>
             </div>
 
             <div className="flex-1 overflow-y-auto custom-scrollbar space-y-4 pr-1">
@@ -365,10 +367,10 @@ export default function StaffDashboard() {
                   <div key={r.id} className="flex justify-between items-center border-b border-surface-light pb-4 last:border-0 last:pb-0">
                     <div>
                       <h4 className="text-[13px] font-bold text-white mb-1">{r.ora?.split(':').slice(0, 2).join(':')}</h4>
-                      <p className="text-[11px] text-gray-400">{r.persone} Persone</p>
-                      <p className="text-[11px] text-gray-400">{r.nome}</p>
+                      <p className="text-[12px] text-gray-400">{r.persone} Persone</p>
+                      <p className="text-[12px] text-gray-400">{r.nome}</p>
                     </div>
-                    <span className={`px-2.5 py-1 rounded border text-[10px] uppercase tracking-wider font-semibold ${
+                    <span className={`px-2.5 py-1 rounded border text-[12px] uppercase tracking-wider font-semibold ${
                        r.status === 'CONFERMATA' ? 'border-gold text-gold' :
                        r.status === 'ARRIVATA' ? 'border-emerald-400/40 text-emerald-400' :
                        'border-gray-500/40 text-gray-400'
@@ -378,7 +380,7 @@ export default function StaffDashboard() {
                   </div>
                 ))}
                 {reservations.length === 0 && !loading && (
-                   <div className="h-full flex items-center justify-center text-gray-400 text-[11px]">Nessuna prenotazione oggi</div>
+                   <div className="h-full flex items-center justify-center text-gray-400 text-[12px]">Nessuna prenotazione oggi</div>
                 )}
             </div>
 
@@ -448,7 +450,7 @@ export default function StaffDashboard() {
               Prenotato: {coversTable.prenotazione.nome} · {coversTable.prenotazione.ora?.slice(0, 5)}
             </p>
           ) : (
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">Coperti</p>
+            <p className="text-[12px] font-bold text-gray-400 uppercase tracking-widest mt-1">Coperti</p>
           )}
           <div className="flex items-center justify-between bg-charcoal border border-surface-light rounded-2xl p-3 my-6">
             <button
@@ -498,7 +500,7 @@ function KpiCard({ label, value, accent, icon }: { label: string; value: number;
       </div>
       <div>
         <p className={`text-3xl font-black leading-none ${a.icon}`}>{value}</p>
-        <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 mt-1">{label}</p>
+        <p className="text-[12px] font-bold uppercase tracking-widest text-gray-400 mt-1">{label}</p>
       </div>
     </div>
   );
@@ -533,7 +535,7 @@ function PosBox({ icon, title, desc, onClick }: { icon: React.ReactNode, title: 
       <div className="text-gold shrink-0">{icon}</div>
       <div className="min-w-0">
         <h3 className="text-sm font-semibold text-[#f5f5f5] group-hover:text-gold transition truncate">{title}</h3>
-        <p className="text-[11px] text-gray-400 mt-0.5 truncate">{desc}</p>
+        <p className="text-[12px] text-gray-400 mt-0.5 truncate">{desc}</p>
       </div>
       <ArrowRight size={16} className="ml-auto shrink-0 text-gray-600 group-hover:text-gold transition" />
     </button>
@@ -546,30 +548,25 @@ function TableTile({ tavolo, apertoDa, prenotazione, altrePrenotazioni = 0, now,
 }) {
   const occupato = tavolo.status === 'OCCUPATO';
   const prenotato = tavolo.status === 'PRENOTATO';
-  let durata = '';
-  if (occupato && apertoDa) {
-    const mins = Math.max(0, Math.floor((now.getTime() - new Date(apertoDa).getTime()) / 60000));
-    durata = mins < 60 ? `${mins}'` : `${Math.floor(mins / 60)}h${String(mins % 60).padStart(2, '0')}`;
-  }
+  const mins = occupato ? minutiDa(apertoDa, now.getTime()) : null;
+  const stato = STATO_TAVOLO[statoTavolo(tavolo, mins)];
   return (
     <button
       onClick={onClick}
       className={`rounded-xl border-2 min-h-[64px] px-1 py-2 flex flex-col items-center justify-center gap-1 transition active:scale-95 cursor-pointer ${
-        occupato ? 'border-gold bg-gold/15 text-gold' :
-        prenotato ? 'border-sky-400/60 bg-sky-400/10 text-sky-300' :
-        'border-emerald-400/40 bg-emerald-400/5 text-emerald-400'
+        `${stato.box} ${stato.testo}`
       }`}
     >
-      <span className="text-base font-black leading-none text-white">{tavolo.nome}</span>
+      <span className="max-w-full truncate text-base font-black leading-tight text-white">{tavolo.allergie && <AlertTriangle size={13} className="inline mr-1 text-red-400" aria-label="Allergie" />}{tavolo.nome}</span>
       {occupato && (
-        <span className="flex items-center gap-1 text-[10px] font-bold leading-none">
-          <Users size={10} /> {tavolo.clienti || 0}{durata && <> · {durata}</>}
+        <span className="flex items-center gap-1 text-[12px] font-bold leading-none">
+          <Users size={10} /> {tavolo.clienti || 0}{mins !== null && <> · {durataBreve(mins)}</>}
         </span>
       )}
       {prenotato && prenotazione && (
-        <span className="text-[10px] font-bold leading-none truncate max-w-full">{prenotazione.ora?.slice(0, 5)} {prenotazione.nome}{altrePrenotazioni > 0 && ` +${altrePrenotazioni}`}</span>
+        <span className="text-[12px] font-bold leading-none truncate max-w-full">{prenotazione.ora?.slice(0, 5)} {prenotazione.nome}{altrePrenotazioni > 0 && ` +${altrePrenotazioni}`}</span>
       )}
-      {!occupato && !prenotato && <span className="text-[10px] font-bold leading-none">libero</span>}
+      {!occupato && !prenotato && <span className="text-[12px] font-bold leading-none">libero</span>}
     </button>
   );
 }

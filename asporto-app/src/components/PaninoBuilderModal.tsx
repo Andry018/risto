@@ -134,7 +134,7 @@ export default function PaninoBuilderModal({ isOpen, products, currentPortata, v
         <div className="shrink-0 flex items-center justify-between gap-3 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-surface-light">
           <div className="min-w-0">
             <h2 className="text-lg font-black uppercase text-white leading-tight">Componi panino</h2>
-            <p className="text-[11px] font-bold text-gold">Pane €{PANINO_BASE_PRICE.toFixed(2)} + ingredienti</p>
+            <p className="text-[12px] font-bold text-gold">Pane €{PANINO_BASE_PRICE.toFixed(2)} + ingredienti</p>
           </div>
           <button onClick={close} aria-label="Chiudi" className="p-2.5 bg-surface rounded-xl text-gray-400 hover:text-white transition-colors">
             <X size={22} />
@@ -145,7 +145,7 @@ export default function PaninoBuilderModal({ isOpen, products, currentPortata, v
           {/* Nome cliente + uscita */}
           <div className={isPos ? 'md:flex md:items-end md:gap-4 space-y-3 md:space-y-0' : 'space-y-3'}>
             <div className="flex-1 min-w-0">
-              <label htmlFor="panino-nome" className="text-[11px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Nome cliente</label>
+              <label htmlFor="panino-nome" className="text-[12px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Nome cliente</label>
               <input
                 id="panino-nome"
                 ref={nameRef}
@@ -160,7 +160,7 @@ export default function PaninoBuilderModal({ isOpen, products, currentPortata, v
               />
             </div>
             <div>
-              <span className="text-[11px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Uscita</span>
+              <span className="text-[12px] font-black text-gray-400 uppercase tracking-widest block mb-1.5">Uscita</span>
               <div className="grid grid-cols-5 gap-2">
                 {PORTATA_OPTIONS.map(p => (
                   <button
@@ -193,7 +193,7 @@ export default function PaninoBuilderModal({ isOpen, products, currentPortata, v
                     <span className="flex items-center gap-2">
                       <span className="font-black text-sm uppercase tracking-wider text-white">{cat.label}</span>
                       {count > 0 && (
-                        <span className="bg-gold text-black text-[11px] font-black min-w-5 h-5 px-1.5 rounded-full flex items-center justify-center">{count}</span>
+                        <span className="bg-gold text-black text-[12px] font-black min-w-5 h-5 px-1.5 rounded-full flex items-center justify-center">{count}</span>
                       )}
                     </span>
                     <ChevronDown size={18} className={`text-gray-500 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -273,7 +273,7 @@ export default function PaninoBuilderModal({ isOpen, products, currentPortata, v
         {/* Footer: totale e conferma su una riga */}
         <div className="shrink-0 flex items-center gap-3 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-surface-light bg-surface">
           <div className="shrink-0">
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest leading-none">
+            <p className="text-[12px] font-black text-gray-400 uppercase tracking-widest leading-none">
               {selections.length} {selections.length === 1 ? 'ingrediente' : 'ingredienti'}
             </p>
             <p className="text-2xl font-black text-gold tabular-nums leading-tight">€{total.toFixed(2)}</p>

@@ -44,7 +44,7 @@ export default function OrderHistoryModal({ tableName, isOpen, onClose }: Props)
         <div className="shrink-0 p-6 pb-4 border-b border-white/5 flex items-center justify-between">
           <div>
             <h2 className="text-xl font-black italic uppercase text-white">Storico Ordini</h2>
-            <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mt-1">{tableName}</p>
+            <p className="text-[12px] font-bold text-gray-500 uppercase tracking-widest mt-1">{tableName}</p>
           </div>
           <button onClick={onClose} className="p-2 bg-charcoal rounded-xl text-gray-400 hover:text-white transition-all">
             <X size={20} />
@@ -68,18 +68,18 @@ export default function OrderHistoryModal({ tableName, isOpen, onClose }: Props)
                     ) : (
                       <Clock size={14} className="text-amber-400" />
                     )}
-                    <span className={`text-[10px] font-black uppercase tracking-widest ${order.status === 'COMPLETATO' ? 'text-emerald-400' : 'text-amber-400'}`}>
+                    <span className={`text-[12px] font-black uppercase tracking-widest ${order.status === 'COMPLETATO' ? 'text-emerald-400' : 'text-amber-400'}`}>
                       {order.status}
                     </span>
                   </div>
-                  <span className="text-[10px] font-bold text-gray-500">
+                  <span className="text-[12px] font-bold text-gray-500">
                     {new Date(order.created_at).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </div>
                 <div className="flex justify-between items-end">
                   <div>
                     <p className="text-xs font-bold text-white">{itemCount} piatto{(itemCount !== 1) ? 'i' : ''}</p>
-                    <p className="text-[10px] text-gray-500 mt-0.5">
+                    <p className="text-[12px] text-gray-500 mt-0.5">
                       {(order.carrello || []).map(i => i.nome).join(', ')}
                     </p>
                   </div>

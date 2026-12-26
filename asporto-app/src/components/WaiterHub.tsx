@@ -151,7 +151,7 @@ export default function WaiterHub({
           {reservations.length > 0 && (
             <span className="text-right shrink-0">
               <span className="block text-lg font-black text-white tabular-nums leading-none">{reservations.length}</span>
-              <span className="block text-[11px] text-gray-400">oggi · {resCovers} cop.</span>
+              <span className="block text-[12px] text-gray-400">oggi · {resCovers} cop.</span>
             </span>
           )}
         </button>

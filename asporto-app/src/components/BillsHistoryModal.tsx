@@ -110,7 +110,7 @@ export default function BillsHistoryModal({ open, onClose, variant, tableName, o
               <Receipt className="text-gold shrink-0" size={28} />
               {title}
             </h2>
-            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mt-2">
+            <p className="text-[12px] font-black text-gray-500 uppercase tracking-widest mt-2">
               {description}
             </p>
           </div>
@@ -141,7 +141,7 @@ export default function BillsHistoryModal({ open, onClose, variant, tableName, o
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span
-                        className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${
+                        className={`text-[12px] font-black uppercase px-2 py-0.5 rounded ${
                           o.status === 'COMPLETATO' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
                         }`}
                       >
@@ -149,7 +149,7 @@ export default function BillsHistoryModal({ open, onClose, variant, tableName, o
                       </span>
                       <span className="text-white font-black truncate">{o.nome_cliente}</span>
                     </div>
-                    <div className="flex items-center gap-2 text-[11px] text-gray-500 font-bold mt-1">
+                    <div className="flex items-center gap-2 text-[12px] text-gray-500 font-bold mt-1">
                       <Clock size={12} />
                       {new Date(o.created_at).toLocaleString('it-IT', {
                         day: '2-digit',
@@ -163,7 +163,7 @@ export default function BillsHistoryModal({ open, onClose, variant, tableName, o
                   <div className="flex items-center gap-4 ml-auto sm:ml-0 shrink-0">
                     <div className="text-right">
                       <p className="text-2xl font-black text-gold italic">€{Number(o.totale).toFixed(2)}</p>
-                      <p className="text-[10px] font-black text-gray-600 uppercase">
+                      <p className="text-[12px] font-black text-gray-600 uppercase">
                         {(o.carrello?.length ?? 0)} voci
                       </p>
                     </div>

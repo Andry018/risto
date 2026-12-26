@@ -57,7 +57,7 @@ export default function CashPaymentModal({ open, total, onClose, onConfirm, load
                   <Banknote size={22} className="text-gold" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em]">Pagamento</p>
+                  <p className="text-[12px] font-black text-gray-500 uppercase tracking-[0.3em]">Pagamento</p>
                   <h2 className="text-xl md:text-2xl font-black italic uppercase text-white tracking-tighter">Contante</h2>
                 </div>
               </div>
@@ -68,13 +68,13 @@ export default function CashPaymentModal({ open, total, onClose, onConfirm, load
 
             {/* Totale */}
             <div className="bg-charcoal rounded-3xl px-5 py-4 flex items-center justify-between">
-              <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em]">Da pagare</p>
+              <p className="text-[12px] font-black text-gray-500 uppercase tracking-[0.3em]">Da pagare</p>
               <p className="text-3xl md:text-4xl font-black italic text-gold">€{total.toFixed(2)}</p>
             </div>
 
             {/* Display ricevuto */}
             <div className="bg-charcoal border border-surface-light rounded-2xl px-5 py-4">
-              <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em] mb-1">Ricevuto</p>
+              <p className="text-[12px] font-black text-gray-500 uppercase tracking-[0.3em] mb-1">Ricevuto</p>
               <p className="text-4xl md:text-5xl font-black italic text-white tabular-nums text-right">
                 €{received || '0.00'}
               </p>
@@ -88,7 +88,7 @@ export default function CashPaymentModal({ open, total, onClose, onConfirm, load
                   ? 'bg-emerald-500/10 border border-emerald-500/30'
                   : 'bg-red-500/10 border border-red-500/30'
             }`}>
-              <p className={`text-[10px] font-black uppercase tracking-[0.3em] ${
+              <p className={`text-[12px] font-black uppercase tracking-[0.3em] ${
                 receivedNum <= 0 ? 'text-gray-600' : resto >= 0 ? 'text-emerald-400' : 'text-red-400'
               }`}>
                 {receivedNum <= 0 ? 'Resto' : resto >= 0 ? 'Resto da dare' : 'Importo insufficiente'}
@@ -120,7 +120,7 @@ export default function CashPaymentModal({ open, total, onClose, onConfirm, load
 
             {/* Banconote rapide */}
             <div>
-              <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em] mb-3">Banconote rapide</p>
+              <p className="text-[12px] font-black text-gray-500 uppercase tracking-[0.3em] mb-3">Banconote rapide</p>
               <div className="grid grid-cols-3 gap-2 md:gap-3">
                 {BANCONOTE.map(b => (
                   <button

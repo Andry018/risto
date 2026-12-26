@@ -512,6 +512,11 @@ async function printPreContoJob(job) {
   }
 
   printer.drawLine();
+  const discount = Number(job.discount || 0);
+  if (discount > 0) {
+    printer.leftRight('Subtotale', `\u20AC${(Number(job.total || 0) + discount).toFixed(2)}`);
+    printer.leftRight(`Sconto${job.discountLabel ? ` (${job.discountLabel})` : ''}`, `-\u20AC${discount.toFixed(2)}`);
+  }
   printer.alignRight();
   printer.setTextDoubleWidth();
   printer.bold(true);

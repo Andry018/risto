@@ -313,7 +313,7 @@ export default function ReservationsView({ onNavigateHome }: { onNavigateHome?: 
             {/* Weekday headers */}
             <div className="grid grid-cols-7 mb-2">
               {['L','M','M','G','V','S','D'].map((d, i) => (
-                <div key={i} className="text-center text-[10px] font-black text-gray-600 uppercase py-1">{d}</div>
+                <div key={i} className="text-center text-[12px] font-black text-gray-600 uppercase py-1">{d}</div>
               ))}
             </div>
             {/* Day cells */}
@@ -346,7 +346,7 @@ export default function ReservationsView({ onNavigateHome }: { onNavigateHome?: 
           </div>
           {/* Selected date info */}
           <div className="bg-surface border border-surface-light rounded-3xl p-5">
-            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1">Giorno selezionato</p>
+            <p className="text-[12px] font-black text-gray-500 uppercase tracking-widest mb-1">Giorno selezionato</p>
             <div className="flex items-center justify-between gap-2 mt-1">
               <button onClick={() => changeDate(-1)} className="p-1.5 rounded-xl text-gray-500 hover:text-white hover:bg-charcoal transition-all">
                 <ChevronLeft size={16} />
@@ -407,7 +407,7 @@ export default function ReservationsView({ onNavigateHome }: { onNavigateHome?: 
                   <div className="text-center min-w-[100px]">
                     <div className="flex items-center justify-center gap-2 text-gold mb-1">
                        <Clock size={14} />
-                       <span className="text-[10px] font-black uppercase tracking-widest">Orario</span>
+                       <span className="text-[12px] font-black uppercase tracking-widest">Orario</span>
                     </div>
                     <p className="text-4xl font-black text-white italic">{res.ora?.split(':').slice(0, 2).join(':')}</p>
                   </div>
@@ -514,7 +514,7 @@ export default function ReservationsView({ onNavigateHome }: { onNavigateHome?: 
               <div className="flex justify-between items-center mb-10">
                 <div>
                   <h2 className="text-3xl font-black italic uppercase tracking-tighter text-white">{editingReservation ? 'Modifica' : 'Nuova'} <span className="text-gold">Prenotazione</span></h2>
-                  <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mt-1">Inserimento dati cliente e tavolo</p>
+                  <p className="text-[12px] font-black text-gray-500 uppercase tracking-widest mt-1">Inserimento dati cliente e tavolo</p>
                 </div>
                 <button onClick={closeModal} className="p-4 bg-charcoal rounded-3xl text-gray-500 hover:text-white border border-surface-light">
                   <X size={28} />
@@ -524,7 +524,7 @@ export default function ReservationsView({ onNavigateHome }: { onNavigateHome?: 
               <div className="space-y-6">
                 <div className="grid grid-cols-2 gap-6">
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Nome Cliente</label>
+                    <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Nome Cliente</label>
                     <input
                       type="text"
                       placeholder="es. Mario Rossi"
@@ -534,7 +534,7 @@ export default function ReservationsView({ onNavigateHome }: { onNavigateHome?: 
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Telefono</label>
+                    <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Telefono</label>
                     <input
                       type="tel"
                       placeholder="es. 333 1234567"
@@ -558,7 +558,7 @@ export default function ReservationsView({ onNavigateHome }: { onNavigateHome?: 
                 </div>
                 <div className="grid grid-cols-3 gap-6">
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Persone</label>
+                    <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Persone</label>
                     <div className="flex items-center justify-between bg-charcoal border border-surface-light rounded-2xl p-2 px-4">
                       <button onClick={() => setNewRes({...newRes, persone: Math.max(1, (newRes.persone || 2) - 1)})} className="w-10 h-10 bg-surface rounded-xl text-gold active:scale-90">-</button>
                       <span className="text-2xl font-black text-white">{newRes.persone}</span>
@@ -569,7 +569,7 @@ export default function ReservationsView({ onNavigateHome }: { onNavigateHome?: 
 
                 <div className="grid grid-cols-2 gap-6">
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Data</label>
+                    <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Data</label>
                     <input 
                       type="date" 
                       value={newRes.data}
@@ -578,7 +578,7 @@ export default function ReservationsView({ onNavigateHome }: { onNavigateHome?: 
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Orario</label>
+                    <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Orario</label>
                     <input 
                       type="time" 
                       value={newRes.ora}
@@ -589,7 +589,7 @@ export default function ReservationsView({ onNavigateHome }: { onNavigateHome?: 
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Assegna Tavolo (Opzionale)</label>
+                  <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Assegna Tavolo (Opzionale)</label>
                   <div className="flex gap-3">
                     <button
                       type="button"
@@ -622,7 +622,7 @@ export default function ReservationsView({ onNavigateHome }: { onNavigateHome?: 
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Note (Opzionale)</label>
+                  <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Note (Opzionale)</label>
                   <textarea 
                     placeholder="Es. allergie, richieste speciali..."
                     value={newRes.note || ''}

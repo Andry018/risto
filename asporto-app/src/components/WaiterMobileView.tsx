@@ -13,6 +13,7 @@ import { printKitchenViaAgent, printSalaViaAgent, printPreContoViaAgent, printEr
 import { getPrintAgentUrl, getPrinterIp, getPrinterPort } from '../lib/printConfig';
 import { syncManager } from '../lib/OfflineSync';
 import { calculateItemPrice, roundCents } from '../lib/priceUtils';
+import { applySconto, scontoFromOrder, scontoLabel, NESSUNO_SCONTO, type Sconto } from '../lib/sconto';
 import { getItemKey, qtyByKey, computePending } from '../lib/orderPending';
 import ProductCustomizationModal from './ProductCustomizationModal';
 import { useToast } from './Toast';
@@ -86,7 +87,10 @@ export default function WaiterMobileView() {
   const [turnoModalOpen, setTurnoModalOpen] = useState(false);
   const [turnoTick, setTurnoTick] = useState(0);
   const [allergieNote, setAllergieNote] = useState('');
-  const [tableAllergie, setTableAllergie] = useState<Record<string, string>>({});
+  /** true mentre si scrive la nota: un aggiornamento in arrivo non deve cancellare il testo a metà */
+  const allergieFocusRef = useRef(false);
+  /** Sconto messo dalla cassa sull'ordine: qui non si modifica, ma va rispettato nei totali */
+  const [sconto, setSconto] = useState<Sconto>(NESSUNO_SCONTO);
   const [pullRefreshDistance, setPullRefreshDistance] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const pullStartY = useRef(0);
@@ -112,12 +116,18 @@ export default function WaiterMobileView() {
     return () => window.removeEventListener('sync-status-changed', handleSyncChange);
   }, []);
 
-  // Persiste allergieNote per tavolo — sopravvive a chiudi/riapri pannello
-  useEffect(() => {
-    if (selectedTable) {
-      setTableAllergie(prev => ({ ...prev, [selectedTable.id]: allergieNote }));
-    }
-  }, [allergieNote, selectedTable?.id]);
+  /** Salva la nota allergie sul tavolo (DB): la vedono cassa e altri telefoni e resta dopo un ricaricamento. */
+  function saveAllergie(text: string) {
+    if (!selectedTable) return;
+    const allergie = text.trim();
+    if (allergie === (selectedTable.allergie || '')) return;
+    const id = selectedTable.id;
+    setTables(prev => prev.map(t => t.id === id ? { ...t, allergie } : t));
+    setSelectedTable(prev => prev && prev.id === id ? { ...prev, allergie } : prev);
+    if (IS_DEMO_MODE) return;
+    localUpdateTavoliRef.current = true;
+    void syncManager.pushTableUpdate(id, { allergie });
+  }
 
   /** Stampa in corso (comanda o pre-conto): blocca i pulsanti, così più tocchi non mandano più stampe. */
   const [printBusy, setPrintBusy] = useState<null | 'comanda' | 'conto'>(null);
@@ -195,6 +205,7 @@ export default function WaiterMobileView() {
           const ing = ingredients.find(i => i.nome.toLowerCase() === rName.toLowerCase());
           return s + (ing?.prezzo_rimozione || 0);
         }, 0)),
+        { discount: roundCents(fullTotal - total), discountLabel: scontoLabel(sconto) },
       );
       toast.addToast({ type: 'success', title: 'Pre-conto stampato', message: 'Conto non fiscale inviato alla stampante.', duration: 2500 });
     } catch (error) {
@@ -272,6 +283,7 @@ export default function WaiterMobileView() {
         return true;
       }
       setSavedQtys(qtyByKey(mappedCart));
+      setSconto(scontoFromOrder(data));
       if (opts.keepCart) return true;
       setCart(mappedCart);
       setActiveTab('RIEPILOGO');
@@ -284,6 +296,7 @@ export default function WaiterMobileView() {
       if (opts.skipIfDirty && hasUnsavedChanges()) return false;
       setActiveOrderId(null);
       setSavedQtys(new Map());
+      setSconto(NESSUNO_SCONTO);
       if (opts.keepCart) return false;
       setCart([]);
       setActiveTab('MENU');
@@ -309,6 +322,7 @@ export default function WaiterMobileView() {
   /** Torna alla mappa: bozza solo se ci sono modifiche non salvate, altrimenti niente (e via bozze vecchie) */
   function leaveTable() {
     if (!selectedTable) return;
+    saveAllergie(allergieNote);
     if (cart.length > 0 && hasUnsavedChanges()) {
       saveDraft(selectedTable.id, cart, selectedTable.clienti || 2);
     } else {
@@ -356,8 +370,9 @@ export default function WaiterMobileView() {
         .eq('status', 'IN_ATTESA');
       if (activeOrders) {
         const counts: Record<string, number> = {};
-        for (const o of activeOrders as { nome_cliente: string; carrello: { quantity: number }[] }[]) {
-          counts[o.nome_cliente] = (o.carrello || []).reduce((s, i) => s + (i.quantity || 1), 0);
+        for (const o of activeOrders as { nome_cliente: string; carrello: { nome?: string; quantity: number }[] }[]) {
+          counts[o.nome_cliente] = (counts[o.nome_cliente] || 0)
+            + (o.carrello || []).filter(i => i.nome !== 'COPERTO').reduce((s, i) => s + (i.quantity || 1), 0);
         }
         setTableOrderCounts(counts);
       }
@@ -507,6 +522,7 @@ export default function WaiterMobileView() {
           }
           localUpdateTavoliRef.current = false;
           const merged = { ...t, ...row } as Tavolo;
+          if (!allergieFocusRef.current && typeof row.allergie === 'string') setAllergieNote(row.allergie);
           setSelectedTable((prev) => (prev && prev.id === row.id ? { ...prev, ...row } as Tavolo : prev));
           void loadOpenOrderForTable(merged, { skipIfDirty: true });
         }
@@ -534,7 +550,9 @@ export default function WaiterMobileView() {
   }, []);
 
   const selectTable = async (table: Tavolo) => {
-    setAllergieNote(tableAllergie[table.id] || '');
+    setAllergieNote(table.status === 'LIBERO' ? '' : table.allergie || '');
+    allergieFocusRef.current = false;
+    setSconto(NESSUNO_SCONTO);
     const draft = tableDrafts[table.id];
 
     // Restore draft for any table status
@@ -587,27 +605,30 @@ export default function WaiterMobileView() {
     })();
   };
 
+  /** Chiude il conto: le comande aperte diventano vendite (report e storico) e il tavolo torna libero.
+   *  Per cancellare senza registrare c'è solo "Libera tavolo" in cassa, col PIN del responsabile. */
   const closeTable = async (table: Tavolo) => {
+    const daInviare = (tableDrafts[table.id]?.cart || []).some(i => i.categoria !== 'Servizio');
     const ok = await confirm({
       title: `Chiudi ${table.nome}`,
-      message: 'Vuoi liberare il tavolo? Gli eventuali ordini in attesa verranno eliminati.',
-      confirmLabel: 'Libera Tavolo',
+      message: 'Il conto viene chiuso e registrato nei report, e il tavolo torna libero.'
+        + (daInviare ? ' Attenzione: ci sono modifiche mai inviate, che NON verranno registrate.' : ''),
+      confirmLabel: 'Chiudi Tavolo',
       cancelLabel: 'Annulla',
       destructive: true,
     });
     if (!ok) return;
 
-    if (!IS_DEMO_MODE && supabase) {
-      await supabase.from('ordini').delete().eq('nome_cliente', table.nome).eq('status', 'IN_ATTESA');
+    const newNote = clearAperturaInNote(table.note);
+    if (!IS_DEMO_MODE) {
+      localUpdateTavoliRef.current = true;
+      await syncManager.closeTableOrders(table.nome);
+      await syncManager.pushTableUpdate(table.id, { status: 'LIBERO', clienti: 0, note: newNote });
     }
 
-    const newNote = clearAperturaInNote(table.note);
-    localUpdateTavoliRef.current = true;
-    await syncManager.pushTableUpdate(table.id, { status: 'LIBERO', clienti: 0, note: newNote });
-
-    setTables(prev => prev.map(t => t.id === table.id ? { ...t, status: 'LIBERO', clienti: 0, note: newNote } : t));
+    clearDraft(table.id);
+    setTables(prev => prev.map(t => t.id === table.id ? { ...t, status: 'LIBERO', clienti: 0, note: newNote, allergie: '' } : t));
     setTableApertura(prev => { const n = { ...prev }; delete n[table.id]; return n; });
-    setTableAllergie(prev => { const n = { ...prev }; delete n[table.id]; return n; });
 
     if (selectedTable?.id === table.id) {
       setSelectedTable(null);
@@ -615,7 +636,7 @@ export default function WaiterMobileView() {
       setActiveOrderId(null);
     }
 
-    toast.addToast({ type: 'success', title: 'Tavolo liberato', message: `${table.nome} è stato liberato.`, duration: 2500 });
+    toast.addToast({ type: 'success', title: 'Conto chiuso', message: `${table.nome} è di nuovo libero.`, duration: 2500 });
   };
 
   const confirmInlineCovers = async (covers: number) => {
@@ -687,13 +708,14 @@ export default function WaiterMobileView() {
           status: 'OCCUPATO',
           clienti: from.clienti || 2,
           note: apertura ? setAperturaInNote(to.note, apertura) : to.note,
+          ...(from.allergie ? { allergie: from.allergie } : {}),
         });
       }
 
       const apertura = tableApertura[from.id] || parseAperturaFromNote(from.note);
       setTables(prev => prev.map(t => {
-        if (t.id === from.id) return { ...t, status: 'LIBERO' as const, clienti: 0, note: clearAperturaInNote(t.note) };
-        if (t.id === to.id) return { ...t, status: 'OCCUPATO' as const, clienti: from.clienti || 2, note: apertura ? setAperturaInNote(t.note, apertura) : t.note };
+        if (t.id === from.id) return { ...t, status: 'LIBERO' as const, clienti: 0, note: clearAperturaInNote(t.note), allergie: '' };
+        if (t.id === to.id) return { ...t, allergie: from.allergie || '', status: 'OCCUPATO' as const, clienti: from.clienti || 2, note: apertura ? setAperturaInNote(t.note, apertura) : t.note };
         return t;
       }));
       setTableApertura(prev => {
@@ -809,10 +831,11 @@ export default function WaiterMobileView() {
     setCart(prev => [...prev, item]);
   };
 
-  const total = useMemo(
+  const fullTotal = useMemo(
     () => roundCents(cart.reduce((sum, item) => sum + calculateItemPrice(item, ingredients), 0)),
     [cart, ingredients]
   );
+  const total = applySconto(fullTotal, sconto);
 
   /** Cosa non è ancora stato inviato in cucina (per il pulsante INVIA e le etichette "NUOVO"). */
   const pending = useMemo(() => computePending(cart, savedQtys, ingredients), [cart, savedQtys, ingredients]);
@@ -830,6 +853,7 @@ export default function WaiterMobileView() {
       return;
     }
 
+    saveAllergie(allergieNote);
     localUpdateOrdiniRef.current = true;
     setOrderActionBusy(true);
 
@@ -1033,7 +1057,7 @@ export default function WaiterMobileView() {
                 style={{ transform: `rotate(${pullRefreshDistance * 3}deg)` }}
               />
             )}
-            <span className="text-[10px] font-black uppercase tracking-widest text-gold">
+            <span className="text-[12px] font-black uppercase tracking-widest text-gold">
               {isRefreshing ? 'AGGIORNAMENTO...' : 'RILASCIA PER AGGIORNARE'}
             </span>
           </div>
@@ -1066,7 +1090,7 @@ export default function WaiterMobileView() {
           <div className="flex-1 flex flex-col overflow-hidden">
             <div className="p-6 pb-2 space-y-4">
               <div className="flex items-center gap-3">
-                <button onClick={() => setActiveSection('hub')} aria-label="Torna alle sezioni" className="p-2 bg-surface rounded-xl text-gray-400 active:scale-90 shrink-0">
+                <button onClick={() => setActiveSection('hub')} aria-label="Torna alle sezioni" className="w-11 h-11 flex items-center justify-center bg-surface rounded-xl text-gray-300 active:scale-90 shrink-0">
                   <ChevronLeft size={20} />
                 </button>
                 <h1 className="text-2xl font-black italic text-gold uppercase tracking-tighter leading-none">Sala & Tavoli</h1>
@@ -1079,7 +1103,7 @@ export default function WaiterMobileView() {
                     key={room}
                     onClick={() => setActiveRoom(room)}
                     aria-pressed={activeRoom === room}
-                    className={`px-6 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest border transition-all whitespace-nowrap ${
+                    className={`px-5 min-h-11 rounded-xl font-bold text-sm border transition-all whitespace-nowrap ${
                       activeRoom === room ? 'bg-gold border-gold text-black' : 'bg-surface border-surface-light text-gray-400'
                     }`}
                   >
@@ -1162,7 +1186,7 @@ export default function WaiterMobileView() {
                 {label}
                 {badge && <span className={`min-w-6 h-6 px-1.5 rounded-full text-xs font-black flex items-center justify-center tabular-nums ${activeTab === tab ? 'bg-gold text-black' : 'bg-surface-light text-gray-200'}`}>{badge}</span>}
                 {tab === 'RIEPILOGO' && pending.count > 0 && (
-                  <span className="text-[11px] font-black text-gold">+{pending.count} {pending.count === 1 ? 'nuovo' : 'nuovi'}</span>
+                  <span className="text-[12px] font-black text-gold">+{pending.count} {pending.count === 1 ? 'nuovo' : 'nuovi'}</span>
                 )}
               </button>
             ))}
@@ -1192,13 +1216,14 @@ export default function WaiterMobileView() {
                   <div>
                     <p className="text-xs font-bold text-gray-400">Totale tavolo</p>
                     <p className="text-4xl font-black text-gold tabular-nums tracking-tight">€{total.toFixed(2)}</p>
+                    {sconto.tipo && <p className="text-xs font-bold text-emerald-400">Sconto {scontoLabel(sconto)} · pieno €{fullTotal.toFixed(2)}</p>}
                   </div>
                   <div className="flex items-center gap-1">
-                    <button type="button" onClick={() => setBillsDayOpen(true)} className="px-3 py-2 bg-charcoal rounded-xl border border-surface-light text-[10px] font-black uppercase text-gray-400 hover:text-gold active:scale-90">
+                    <button type="button" onClick={() => setBillsDayOpen(true)} className="min-h-11 px-3 bg-charcoal rounded-xl border border-surface-light text-[13px] font-bold text-gray-300 hover:text-gold active:scale-90">
                       <Receipt size={14} className="inline mr-1" /> Oggi
                     </button>
                     {selectedTable && (
-                      <button type="button" onClick={() => setBillsTableOpen(true)} className="px-3 py-2 bg-charcoal rounded-xl border border-surface-light text-[10px] font-black uppercase text-gray-400 hover:text-gold active:scale-90">
+                      <button type="button" onClick={() => setBillsTableOpen(true)} className="min-h-11 px-3 bg-charcoal rounded-xl border border-surface-light text-[13px] font-bold text-gray-300 hover:text-gold active:scale-90">
                         <Receipt size={14} className="inline mr-1" /> Storico
                       </button>
                     )}
@@ -1215,18 +1240,20 @@ export default function WaiterMobileView() {
                 <div className={`rounded-2xl border px-4 py-3 flex items-start gap-3 transition-colors ${allergieNote ? 'bg-red-500/10 border-red-500/40' : 'bg-charcoal border-surface-light'}`}>
                   <AlertTriangle size={16} className={`mt-0.5 flex-shrink-0 ${allergieNote ? 'text-red-400' : 'text-gray-400'}`} />
                   <div className="flex-1 min-w-0">
-                    <p className={`text-[10px] font-black uppercase tracking-widest mb-1 ${allergieNote ? 'text-red-400' : 'text-gray-400'}`}>Allergie / Avviso Cucina</p>
+                    <p className={`text-[12px] font-black uppercase tracking-widest mb-1 ${allergieNote ? 'text-red-400' : 'text-gray-400'}`}>Allergie / Avviso Cucina</p>
                     <input
                       type="text"
                       value={allergieNote}
                       onChange={e => setAllergieNote(e.target.value)}
+                      onFocus={() => { allergieFocusRef.current = true; }}
+                      onBlur={() => { allergieFocusRef.current = false; saveAllergie(allergieNote); }}
                       placeholder="es. NOCI, GLUTINE, LACTOSIO..."
                       className="w-full bg-transparent text-sm font-bold text-white placeholder-gray-700 outline-none"
                     />
                   </div>
                   {allergieNote && (
-                    <button onClick={() => setAllergieNote('')} aria-label="Cancella nota allergie" className="text-gray-400 hover:text-white transition-colors">
-                      <X size={14} />
+                    <button onClick={() => { setAllergieNote(''); saveAllergie(''); }} aria-label="Cancella nota allergie" className="-my-1.5 -mr-2 w-11 h-11 shrink-0 flex items-center justify-center text-gray-300 active:scale-90">
+                      <X size={20} />
                     </button>
                   )}
                 </div>
@@ -1256,7 +1283,7 @@ export default function WaiterMobileView() {
                           <div className={`flex items-center justify-between mb-3 px-3 py-2 rounded-2xl border ${portataInfo?.color || 'border-surface-light bg-charcoal'}`}>
                             <span className="font-black text-sm uppercase tracking-wider">{portataInfo?.label || 'SENZA USCITA'}</span>
                             <div className="flex items-center gap-2.5">
-                              <span className="text-[10px] font-black text-gray-400 uppercase tracking-wider">{groupCount} {groupCount === 1 ? 'piatto' : 'piatti'}</span>
+                              <span className="text-[12px] font-black text-gray-400 uppercase tracking-wider">{groupCount} {groupCount === 1 ? 'piatto' : 'piatti'}</span>
                               <span className="font-black text-sm opacity-80">€{groupTotal.toFixed(2)}</span>
                             </div>
                           </div>
@@ -1333,7 +1360,7 @@ export default function WaiterMobileView() {
             </div>
             {IS_DEMO_MODE && (
                <div className="mt-2 text-center">
-                 <span className="text-[10px] font-black uppercase text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded">DEMO MODE</span>
+                 <span className="text-[12px] font-black uppercase text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded">DEMO MODE</span>
                </div>
             )}
           </div>
@@ -1355,7 +1382,7 @@ export default function WaiterMobileView() {
                 <X size={20} />
               </button>
             </div>
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-6 text-center">{inlineCoversTable.nome}</p>
+            <p className="text-[12px] font-black text-gray-400 uppercase tracking-widest mb-6 text-center">{inlineCoversTable.nome}</p>
             
             <div className="flex items-center justify-center gap-6 mb-6">
               <button 
@@ -1406,10 +1433,10 @@ export default function WaiterMobileView() {
                   <X size={18} />
                 </button>
               </div>
-              <p className="text-[10px] font-black uppercase tracking-widest text-amber-400">
+              <p className="text-[12px] font-black uppercase tracking-widest text-amber-400">
                 Da {transferSource.nome} · {transferSource.clienti || 0} coperti
               </p>
-              <p className="text-[10px] text-gray-400 font-bold mt-1">
+              <p className="text-[12px] text-gray-400 font-bold mt-1">
                 Ordini aperti, bozza e orario di apertura verranno spostati sul tavolo selezionato.
               </p>
             </div>
@@ -1429,7 +1456,7 @@ export default function WaiterMobileView() {
                   if (roomTables.length === 0) return null;
                   return (
                     <div key={room}>
-                      <p className="text-[10px] font-black uppercase tracking-[0.25em] text-gray-400 mb-2 px-1">{room}</p>
+                      <p className="text-[12px] font-black uppercase tracking-[0.25em] text-gray-400 mb-2 px-1">{room}</p>
                       <div className="grid grid-cols-2 gap-2">
                         {roomTables.map(t => {
                           const isFree = t.status === 'LIBERO';
@@ -1444,13 +1471,13 @@ export default function WaiterMobileView() {
                                   : 'border-surface-light bg-charcoal/50 opacity-40 cursor-not-allowed'
                               }`}
                             >
-                              <span className={`text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full border self-start ${
+                              <span className={`text-[12px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full border self-start ${
                                 isFree ? 'border-green-500/40 text-green-400' : 'border-surface-light text-gray-400'
                               }`}>
                                 {t.status === 'LIBERO' ? 'Libero' : t.status}
                               </span>
                               <span className="text-lg font-black text-white leading-none">{t.nome}</span>
-                              <span className="text-[10px] font-bold text-gray-400">{t.clienti || 0} coperti</span>
+                              <span className="text-[12px] font-bold text-gray-400">{t.clienti || 0} coperti</span>
                             </button>
                           );
                         })}
@@ -1546,7 +1573,7 @@ export default function WaiterMobileView() {
                 <X size={18} />
               </button>
             </div>
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-5">
+            <p className="text-[12px] font-black text-gray-400 uppercase tracking-widest mb-5">
               {currentUser.name} · {new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}
             </p>
             <div key={turnoTick} className="grid grid-cols-2 gap-3">
@@ -1592,7 +1619,7 @@ export default function WaiterMobileView() {
               <div className="flex justify-between items-center mb-5">
                 <div>
                   <h2 className="text-lg font-black italic uppercase tracking-tighter text-white">{reservationModal.reservation ? 'Modifica' : 'Nuova'} <span className="text-gold">Prenotazione</span></h2>
-                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-0.5">
+                  <p className="text-[12px] font-black text-gray-400 uppercase tracking-widest mt-0.5">
                     {reservationModal.table ? `Tavolo: ${reservationModal.table.nome}` : 'Nessun tavolo assegnato'}
                   </p>
                 </div>
@@ -1602,21 +1629,21 @@ export default function WaiterMobileView() {
               </div>
               <div className="space-y-3">
                 <div className="space-y-1">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Nome Cliente</label>
+                  <label className="text-[12px] font-black text-gray-400 uppercase tracking-widest ml-1">Nome Cliente</label>
                   <input type="text" placeholder="es. Mario Rossi" value={resForm.nome} onChange={e => setResForm({...resForm, nome: e.target.value})} className="w-full bg-charcoal border border-surface-light rounded-xl p-3 text-sm text-white font-bold outline-none focus:border-gold transition-all" />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Data</label>
+                    <label className="text-[12px] font-black text-gray-400 uppercase tracking-widest ml-1">Data</label>
                     <input type="date" value={resForm.data} onChange={e => setResForm({...resForm, data: e.target.value})} className="w-full bg-charcoal border border-surface-light rounded-xl p-3 text-sm text-white font-bold outline-none focus:border-gold transition-all" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Ora</label>
+                    <label className="text-[12px] font-black text-gray-400 uppercase tracking-widest ml-1">Ora</label>
                     <input type="time" value={resForm.ora} onChange={e => setResForm({...resForm, ora: e.target.value})} className="w-full bg-charcoal border border-surface-light rounded-xl p-3 text-sm text-white font-bold outline-none focus:border-gold transition-all" />
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Persone</label>
+                  <label className="text-[12px] font-black text-gray-400 uppercase tracking-widest ml-1">Persone</label>
                   <div className="flex items-center justify-between bg-charcoal border border-surface-light rounded-xl p-1.5 px-3">
                     <button onClick={() => setResForm({...resForm, persone: Math.max(1, (resForm.persone || 2) - 1)})} className="w-8 h-8 bg-surface rounded-lg text-gold active:scale-90 text-sm">-</button>
                     <span className="text-xl font-black text-white">{resForm.persone}</span>
@@ -1624,7 +1651,7 @@ export default function WaiterMobileView() {
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Assegna Tavolo (Opzionale)</label>
+                  <label className="text-[12px] font-black text-gray-400 uppercase tracking-widest ml-1">Assegna Tavolo (Opzionale)</label>
                   <select
                     value={resForm.tavolo_id || ''}
                     onChange={e => setResForm({...resForm, tavolo_id: e.target.value || undefined})}
@@ -1643,7 +1670,7 @@ export default function WaiterMobileView() {
                     {reservationModal.reservation ? 'SALVA MODIFICHE' : 'CONFERMA PRENOTAZIONE'}
                   </button>
                   {reservationModal.reservation && (
-                    <button onClick={handleDeleteReservation} className="w-full bg-red-500/10 text-red-500 font-black py-2.5 rounded-xl text-[10px] uppercase tracking-widest">
+                    <button onClick={handleDeleteReservation} className="w-full bg-red-500/10 text-red-500 font-black py-2.5 rounded-xl text-[12px] uppercase tracking-widest">
                       ELIMINA PRENOTAZIONE
                     </button>
                   )}
@@ -1666,7 +1693,7 @@ export default function WaiterMobileView() {
             <div className="p-5 border-b border-surface-light flex justify-between items-center bg-surface-light/5">
               <div>
                 <h2 className="text-xl font-black italic uppercase tracking-tighter text-white">Libro <span className="text-gold">Prenotazioni</span></h2>
-                <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.3em] mt-0.5">Prenotazioni di oggi</p>
+                <p className="text-[12px] font-black text-gray-400 uppercase tracking-[0.3em] mt-0.5">Prenotazioni di oggi</p>
               </div>
               <div className="flex items-center gap-2">
                 <button onClick={() => { setIsReservationsOpen(false); openNewReservationModal(); }} aria-label="Nuova prenotazione" className="p-3 bg-gold text-black rounded-2xl hover:brightness-110 transition-all shadow-lg shadow-gold/20">
@@ -1692,26 +1719,26 @@ export default function WaiterMobileView() {
                       <div key={res.id} className="bg-gradient-to-br from-charcoal to-surface border border-surface-light/80 p-4 rounded-[24px] flex items-center justify-between group hover:border-gold/40 hover:shadow-lg hover:shadow-gold/5 transition-all">
                          <div className="flex items-center gap-4 flex-1 min-w-0">
                             <div className="flex flex-col items-center justify-center w-16 h-16 rounded-2xl bg-gold/10 border border-gold/20 shrink-0">
-                               <p className="text-[9px] font-black text-gold/70 uppercase tracking-widest leading-none">Ora</p>
+                               <p className="text-[12px] font-black text-gold/70 uppercase tracking-widest leading-none">Ora</p>
                                <p className="text-lg font-black text-gold italic leading-tight">{res.ora.length > 5 ? res.ora.slice(0, 5) : res.ora}</p>
                             </div>
                             <div className="min-w-0">
                                <p className="text-base font-black text-white truncate">{res.nome}</p>
-                               <p className="text-[10px] font-black text-emerald-400 uppercase tracking-widest mt-0.5">
+                               <p className="text-[12px] font-black text-emerald-400 uppercase tracking-widest mt-0.5">
                                  {res.persone} {res.persone === 1 ? 'Persona' : 'Persone'}
                                  {res.tavolo_id && tables.find(t => t.id === res.tavolo_id) && ` · ${tables.find(t => t.id === res.tavolo_id)!.nome}`}
                                </p>
-                               {res.note && <p className="text-[10px] text-gray-400 italic mt-1 truncate">"{res.note}"</p>}
+                               {res.note && <p className="text-[12px] text-gray-400 italic mt-1 truncate">"{res.note}"</p>}
                             </div>
                          </div>
                           {res.status === 'ARRIVATA' ? (
-                            <div className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-500 font-black text-[10px] uppercase tracking-widest shrink-0">
+                            <div className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-500 font-black text-[12px] uppercase tracking-widest shrink-0">
                               <CheckCircle2 size={14} /> ARRIVATO
                             </div>
                           ) : (
                             <button
                               onClick={() => handleCheckIn(res)}
-                              className="bg-emerald-500 hover:bg-emerald-400 text-black px-5 py-2.5 rounded-xl font-black text-[10px] uppercase tracking-widest shadow-lg shadow-emerald-500/20 active:scale-95 transition-all shrink-0"
+                              className="bg-emerald-500 hover:bg-emerald-400 text-black px-5 py-2.5 rounded-xl font-black text-[12px] uppercase tracking-widest shadow-lg shadow-emerald-500/20 active:scale-95 transition-all shrink-0"
                             >
                               CHECK-IN
                             </button>
@@ -1801,12 +1828,12 @@ function SwipeableCartItem({ item, newQty, onRemove, onEdit, onSetCart }: Swipea
           {(newQty > 0 || item.portata) && (
             <div className="flex items-center gap-1.5 mt-1">
               {newQty > 0 && (
-                <span className="text-[10px] font-black uppercase px-1.5 py-0.5 rounded-md bg-gold text-black">
+                <span className="text-[12px] font-black uppercase px-1.5 py-0.5 rounded-md bg-gold text-black">
                   {newQty === item.quantity ? 'nuovo' : `+${newQty} nuovo`}
                 </span>
               )}
               {item.portata && (
-                <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full border ${portataInfo?.color || 'text-gray-400 border-gray-500/30 bg-gray-500/10'}`}>
+                <span className={`text-[12px] font-black uppercase px-2 py-0.5 rounded-full border ${portataInfo?.color || 'text-gray-400 border-gray-500/30 bg-gray-500/10'}`}>
                   {item.portata}ª uscita
                 </span>
               )}

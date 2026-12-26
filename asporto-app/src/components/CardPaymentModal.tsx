@@ -169,7 +169,7 @@ export default function CardPaymentModal({
               <CreditCard size={20} className="text-sky-400" />
             </div>
             <div>
-              <p className="text-[10px] font-black uppercase tracking-widest text-gray-500">
+              <p className="text-[12px] font-black uppercase tracking-widest text-gray-500">
                 {isSplit ? `Quota ${currentPart} di ${totalParts}` : 'Pagamento carta'}
               </p>
               <h2 className="text-lg font-black italic uppercase text-white leading-tight">
@@ -193,7 +193,7 @@ export default function CardPaymentModal({
           {/* Importo */}
           <div className="bg-charcoal border border-surface-light rounded-3xl p-6 text-center">
             {isSplit && (
-              <p className="text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">
+              <p className="text-[12px] font-black uppercase tracking-widest text-gray-500 mb-1">
                 Importo per quota
               </p>
             )}
@@ -267,7 +267,7 @@ export default function CardPaymentModal({
                 <CheckCircle size={28} className="text-emerald-400 mx-auto mb-2" />
                 <p className="text-emerald-400 font-black">Quota {currentPart} approvata</p>
                 {lastResult.authCode && (
-                  <p className="text-[10px] text-gray-500 mt-1 font-mono">
+                  <p className="text-[12px] text-gray-500 mt-1 font-mono">
                     Auth: {lastResult.authCode}
                   </p>
                 )}
@@ -293,7 +293,7 @@ export default function CardPaymentModal({
                   {isSplit ? 'Tutte le quote approvate!' : 'Pagamento approvato!'}
                 </p>
                 {lastResult.authCode && (
-                  <p className="text-[10px] text-gray-500 mt-2 font-mono">
+                  <p className="text-[12px] text-gray-500 mt-2 font-mono">
                     Auth: {lastResult.authCode}
                   </p>
                 )}
@@ -305,7 +305,7 @@ export default function CardPaymentModal({
                   <Loader2 size={18} className="text-sky-400 shrink-0 animate-spin" />
                   <div>
                     <p className="text-sky-400 font-black text-xs">Stampa scontrino fiscale...</p>
-                    <p className="text-gray-500 text-[10px] mt-0.5">Cassa Custom Big Plus RT</p>
+                    <p className="text-gray-500 text-[12px] mt-0.5">Cassa Custom Big Plus RT</p>
                   </div>
                 </div>
               )}
@@ -323,12 +323,12 @@ export default function CardPaymentModal({
                     <Printer size={18} className="text-amber-400 shrink-0" />
                     <div>
                       <p className="text-amber-400 font-black text-xs">Scontrino non stampato</p>
-                      <p className="text-gray-500 text-[10px] mt-0.5">{fiscalError}</p>
+                      <p className="text-gray-500 text-[12px] mt-0.5">{fiscalError}</p>
                     </div>
                   </div>
                   <button
                     onClick={() => triggerFiscalPrint(lastResult.authCode)}
-                    className="shrink-0 px-3 py-2 bg-amber-500/10 border border-amber-500/20 text-amber-400 font-black text-[10px] rounded-xl transition-all hover:bg-amber-500/20"
+                    className="shrink-0 px-3 py-2 bg-amber-500/10 border border-amber-500/20 text-amber-400 font-black text-[12px] rounded-xl transition-all hover:bg-amber-500/20"
                   >
                     RIPROVA
                   </button>
@@ -378,7 +378,7 @@ export default function CardPaymentModal({
                   Il terminale ha ricevuto la richiesta ma la risposta è andata persa.
                   <strong className="text-white"> Controlla sul POS o sullo scontrino del POS</strong> se il pagamento è passato.
                 </p>
-                <p className="text-gray-500 text-[10px] mt-2">{errorMsg}</p>
+                <p className="text-gray-500 text-[12px] mt-2">{errorMsg}</p>
               </div>
               <button
                 onClick={handleRetry}

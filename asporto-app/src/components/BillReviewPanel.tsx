@@ -1,13 +1,14 @@
 import type { CustomizedItem, Ingredient } from '../types/entities';
 import { calculateItemPrice } from '../lib/priceUtils';
 import type { PendingSummary } from '../lib/orderPending';
-import { X, Receipt, Users, Plus, Pause, DoorOpen, CheckCircle, ChefHat, Save, Percent } from 'lucide-react';
+import { X, Receipt, Users, Plus, Pause, DoorOpen, CheckCircle, ChefHat, Save, Percent, AlertTriangle } from 'lucide-react';
 
 interface Props {
   cart: CustomizedItem[];
   ingredients: Ingredient[];
   tableName: string | null;
   covers: number;
+  allergie?: string;
   total: number;
   discountedTotal: number;
   scontoTipo: 'percentuale' | 'fisso' | null;
@@ -34,7 +35,7 @@ const euro = (n: number) => `€${n.toFixed(2)}`;
  * Si apre entrando in un tavolo che ha già una comanda, o dal pulsante "Riepilogo" dello scontrino.
  */
 export default function BillReviewPanel({
-  cart, ingredients, tableName, covers, total, discountedTotal, scontoTipo, scontoValore, pending,
+  cart, ingredients, tableName, covers, allergie, total, discountedTotal, scontoTipo, scontoValore, pending,
   isTable, busy, printBusy, portate,
   onClose, onDiscount, onPrintReceipt, onSend, onSplit, onHold, onFreeTable, onCheckout,
 }: Props) {
@@ -103,7 +104,7 @@ export default function BillReviewPanel({
                           <p className="font-bold text-white leading-snug">
                             {item.nome}
                             {fresh > 0 && (
-                              <span className="ml-2 align-middle text-[10px] font-black uppercase px-1.5 py-0.5 rounded-md bg-gold text-black">
+                              <span className="ml-2 align-middle text-[12px] font-black uppercase px-1.5 py-0.5 rounded-md bg-gold text-black">
                                 {fresh === item.quantity ? 'da inviare' : `+${fresh} da inviare`}
                               </span>
                             )}
@@ -125,6 +126,12 @@ export default function BillReviewPanel({
             })}
             {cart.length === 0 && <p className="py-16 text-center text-gray-400 font-bold">Nessun piatto sul conto</p>}
           </div>
+
+          {allergie && (
+            <p className="px-5 py-3 bg-red-500/10 border-t border-red-500/40 text-red-300 font-bold flex items-center gap-2 break-words">
+              <AlertTriangle size={18} className="shrink-0" /> <span className="min-w-0">Allergie: {allergie}</span>
+            </p>
+          )}
 
           {/* Totale */}
           <footer className="px-5 py-4 border-t border-surface-light bg-charcoal/60 flex items-end justify-between gap-4">
@@ -210,7 +217,7 @@ export default function BillReviewPanel({
               <button
                 onClick={onFreeTable}
                 disabled={busy}
-                title="Libera il tavolo senza registrare una vendita"
+                title="Cancella la comanda e libera il tavolo, senza registrare nulla"
                 className="min-h-[48px] rounded-xl bg-transparent border border-rose-500/30 text-rose-300 font-bold text-sm flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-40"
               >
                 <DoorOpen size={16} /> Libera tavolo

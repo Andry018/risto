@@ -241,7 +241,7 @@ export default function TakeawayTabletView() {
       >
         <div>
           <h3 className="font-black text-xl text-white leading-tight mb-2 group-hover:text-gold transition-colors">{p.nome}</h3>
-          <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2 py-0.5 bg-charcoal rounded-full border border-surface-light">{p.categoria}</span>
+          <span className="text-[12px] font-black text-gray-500 uppercase tracking-widest px-2 py-0.5 bg-charcoal rounded-full border border-surface-light">{p.categoria}</span>
         </div>
         <div className="flex justify-between items-end">
           <span className="text-2xl font-black text-white italic">€{p.prezzo.toFixed(2)}</span>
@@ -323,7 +323,7 @@ export default function TakeawayTabletView() {
                   </div>
                   {subcats.map(sub => (
                     <div key={sub}>
-                      <div className="text-[10px] font-black text-gold uppercase tracking-widest py-2 px-1 mt-6 mb-3">{sub}</div>
+                      <div className="text-[12px] font-black text-gold uppercase tracking-widest py-2 px-1 mt-6 mb-3">{sub}</div>
                       <div className="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
                         {bevande.filter(p => (p.sottocategoria || 'Altro') === sub).map(product => renderProductCard(product))}
                       </div>
@@ -353,10 +353,10 @@ export default function TakeawayTabletView() {
               <User className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" size={18} />
               <input 
                 type="text" 
-                placeholder="NOME CLIENTE"
+                placeholder="Nome cliente"
                 value={customerName}
                 onChange={e => setCustomerName(e.target.value)}
-                className="w-full bg-charcoal border border-surface-light rounded-2xl py-4 pl-12 text-gold font-black uppercase placeholder:opacity-30 outline-none focus:border-gold/40"
+                className="w-full bg-charcoal border border-surface-light rounded-2xl py-4 pl-12 text-gold font-black placeholder:text-gray-400 placeholder:font-bold outline-none focus:border-gold/40"
               />
             </div>
             
@@ -376,7 +376,7 @@ export default function TakeawayTabletView() {
                     }`}
                   >
                     <span className="block text-base font-black tabular-nums">{q.time}</span>
-                    <span className="block text-[11px] opacity-70">+{q.min} min</span>
+                    <span className="block text-[12px] opacity-70">+{q.min} min</span>
                   </button>
                 ))}
               </div>
@@ -396,7 +396,7 @@ export default function TakeawayTabletView() {
           {cart.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-gray-600 opacity-50">
               <ShoppingCart size={48} className="mb-4" />
-              <p className="font-black uppercase text-[10px] tracking-widest">Scegli qualcosa dal menu</p>
+              <p className="font-black uppercase text-[12px] tracking-widest">Scegli qualcosa dal menu</p>
             </div>
           ) : (
             cart.map(item => (
@@ -405,9 +405,9 @@ export default function TakeawayTabletView() {
                   <div>
                     <h3 className="font-black text-lg text-white leading-none">{item.nome}</h3>
                     <div className="mt-2 space-y-1">
-                      {item.addedIngredients.map(a => <span key={a.nome} className="inline-block text-[10px] font-bold text-emerald-400 mr-2 bg-emerald-500/10 px-2 py-0.5 rounded">+{a.nome}</span>)}
-                      {item.removedIngredients.map(r => <span key={r} className="inline-block text-[10px] font-bold text-red-400 mr-2 bg-red-500/10 px-2 py-0.5 rounded">NO {r}</span>)}
-                      {item.notes && <p className="text-[10px] text-amber-500 italic mt-1 font-bold">* {item.notes}</p>}
+                      {item.addedIngredients.map(a => <span key={a.nome} className="inline-block text-[12px] font-bold text-emerald-400 mr-2 bg-emerald-500/10 px-2 py-0.5 rounded">+{a.nome}</span>)}
+                      {item.removedIngredients.map(r => <span key={r} className="inline-block text-[12px] font-bold text-red-400 mr-2 bg-red-500/10 px-2 py-0.5 rounded">NO {r}</span>)}
+                      {item.notes && <p className="text-[12px] text-amber-500 italic mt-1 font-bold">* {item.notes}</p>}
                     </div>
                   </div>
                   <button onClick={() => removeFromCart(item.uniqueId)} className="p-2 text-gray-600 hover:text-red-500 transition-colors">
@@ -416,7 +416,7 @@ export default function TakeawayTabletView() {
                 </div>
                 <div className="flex justify-between items-center pt-3 border-t border-surface-light">
                   <div className="flex items-center gap-3">
-                     <button onClick={() => editCartItem(item)} className="text-[10px] font-black uppercase text-gray-500 hover:text-white flex items-center gap-1">
+                     <button onClick={() => editCartItem(item)} className="text-[12px] font-black uppercase text-gray-500 hover:text-white flex items-center gap-1">
                         <Edit3 size={12} /> MODIFICA
                      </button>
                   </div>
@@ -433,7 +433,7 @@ export default function TakeawayTabletView() {
         {/* Total & Submit */}
         <div className="p-8 border-t border-surface-light bg-surface-light/10">
           <div className="flex justify-between items-end mb-6">
-            <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Totale</span>
+            <span className="text-[12px] font-black text-gray-500 uppercase tracking-widest">Totale</span>
             <span className="text-5xl font-black text-white italic tracking-tighter">€<span className="text-gold">{total.toFixed(2)}</span></span>
           </div>
 
@@ -484,11 +484,11 @@ export default function TakeawayTabletView() {
 
               <div className="flex justify-between items-center mb-8 px-2 border-b-2 border-black pb-4">
                  <div>
-                    <p className="text-[10px] font-bold text-gray-500 uppercase">ORARIO RITIRO</p>
+                    <p className="text-[12px] font-bold text-gray-500 uppercase">ORARIO RITIRO</p>
                     <p className="text-2xl font-black">{pickupTime}</p>
                  </div>
                  <div className="text-right">
-                    <p className="text-[10px] font-bold text-gray-500 uppercase">TOT. PIATTI</p>
+                    <p className="text-[12px] font-bold text-gray-500 uppercase">TOT. PIATTI</p>
                     <p className="text-2xl font-black">{cart.length}</p>
                  </div>
               </div>
@@ -509,7 +509,7 @@ export default function TakeawayTabletView() {
               </div>
 
               <div className="pt-4 border-t-2 border-dashed border-black text-center opacity-40">
-                 <p className="text-[10px] font-bold uppercase tracking-[0.3em]">{new Date().toLocaleString('it-IT')}</p>
+                 <p className="text-[12px] font-bold uppercase tracking-[0.3em]">{new Date().toLocaleString('it-IT')}</p>
               </div>
            </div>
         </div>

@@ -7,13 +7,14 @@ const QUEUE_KEY = 'risto_pending_sync';
 export interface PendingOrder {
   id: string;
   data: Partial<Order>;
-  type: 'INSERT' | 'UPDATE_ORDER' | 'TABLE_UPDATE';
+  /** CLOSE_ORDERS / DELETE_ORDERS agiscono sulle comande aperte: per `data.id` se c'è, altrimenti
+   *  tutte quelle IN_ATTESA con `data.nome_cliente`. */
+  type: 'INSERT' | 'UPDATE_ORDER' | 'TABLE_UPDATE' | 'CLOSE_ORDERS' | 'DELETE_ORDERS';
   tableId?: string;
   tableUpdates?: Partial<Tavolo>;
   attempts?: number;
 }
 
-const MAX_ATTEMPTS = 5;
 /** Oltre questo tempo la richiesta si considera persa: senza limite una connessione "appesa"
  *  (Wi-Fi che cade a metà) bloccava la coda e lasciava il tasto Salva in attesa per sempre. */
 const REQUEST_TIMEOUT_MS = 12_000;
@@ -28,6 +29,29 @@ function withTimeout<T>(request: PromiseLike<T>): Promise<T> {
       (e) => { clearTimeout(timer); reject(e); },
     );
   });
+}
+
+type Esito = 'ok' | 'rifiutato' | 'rete';
+
+/** Un codice (SQLSTATE o PGRST…) vuol dire che il database ha risposto e ha rifiutato QUESTA scrittura.
+ *  Senza codice il server non è raggiungibile: inutile provare le altre. */
+function esitoFrom(error: { code?: string } | null): Esito {
+  if (!error) return 'ok';
+  return error.code ? 'rifiutato' : 'rete';
+}
+
+/** true se `b` riguarda gli stessi dati di `a` e quindi non può essere scritto prima di lui. */
+function dipendeDa(a: PendingOrder, b: PendingOrder): boolean {
+  if (a.type === 'TABLE_UPDATE' || b.type === 'TABLE_UPDATE') return a.type === b.type && a.tableId === b.tableId;
+  if (a.data.id && b.data.id) return a.data.id === b.data.id;
+  // Almeno uno dei due agisce per nome del tavolo: se un nome manca, nel dubbio si aspetta
+  return !a.data.nome_cliente || !b.data.nome_cliente || a.data.nome_cliente === b.data.nome_cliente;
+}
+
+/** Le vecchie versioni accodavano un ordine vuoto senza orario liberando un tavolo senza comanda:
+ *  il DB lo rifiuta sempre e restava in coda per sempre. Non contiene nulla, si scarta. */
+function isOrdineVuotoRotto(item: PendingOrder): boolean {
+  return item.type === 'INSERT' && item.data?.orario_ritiro === '' && (item.data.carrello || []).length === 0;
 }
 
 class OfflineSync {
@@ -61,7 +85,7 @@ class OfflineSync {
           (item as { type?: string }).type === 'UPDATE' && item.data?.id
             ? { ...item, type: 'UPDATE_ORDER' as const }
             : item
-        );
+        ).filter((item) => !isOrdineVuotoRotto(item));
       } catch {
         this.queue = [];
       }
@@ -77,6 +101,47 @@ class OfflineSync {
     }
   }
 
+  private async write(item: PendingOrder): Promise<Esito> {
+    if (!supabase) return 'rete';
+    try {
+      if (item.type === 'TABLE_UPDATE') {
+        const { error } = await withTimeout(supabase.from('tavoli').update(item.tableUpdates!).eq('id', item.tableId!));
+        if (error) console.error('Supabase Sync Error (update tavolo):', error);
+        return esitoFrom(error);
+      }
+      if (item.type === 'INSERT') {
+        // upsert (non insert) sull'id generato client-side: se un retry ripete questo insert
+        // dopo un timeout la cui risposta si era persa (ma la insert originale era in realtà
+        // andata a buon fine), riscrive la stessa riga invece di crearne una duplicata.
+        const { error } = await withTimeout(supabase.from('ordini').upsert([item.data], { onConflict: 'id' }));
+        if (error) console.error('Supabase Sync Error (insert ordine):', error);
+        return esitoFrom(error);
+      }
+      if (item.type === 'UPDATE_ORDER') {
+        const { id, ...updates } = item.data as Partial<Order> & { id: string };
+        const { error } = await withTimeout(supabase.from('ordini').update(updates).eq('id', id));
+        if (error) console.error('Supabase Sync Error (update ordine):', error);
+        return esitoFrom(error);
+      }
+      const query = item.type === 'DELETE_ORDERS'
+        ? supabase.from('ordini').delete()
+        : supabase.from('ordini').update({ status: 'COMPLETATO' });
+      const filtered = item.data.id ? query.eq('id', item.data.id) : query.eq('nome_cliente', item.data.nome_cliente!);
+      const { error } = await withTimeout(filtered.eq('status', 'IN_ATTESA'));
+      if (error) console.error(`Supabase Sync Error (${item.type}):`, error);
+      return esitoFrom(error);
+    } catch (e) {
+      console.error('OfflineSync: Sync failed for item', item.id, e);
+      return 'rete';
+    }
+  }
+
+  /**
+   * Un giro sulla coda, in ordine. Ogni elemento viene provato al massimo UNA volta per giro (prima, col
+   * server giù e 2+ elementi, il giro non finiva mai e il tasto Salva restava bloccato):
+   *  - server irraggiungibile → il giro finisce, si riprova più tardi;
+   *  - scrittura rifiutata dal DB → resta in coda e ferma solo quelle che dipendono da lei, mai riordinate.
+   */
   private async drainQueue(): Promise<void> {
     if (!navigator.onLine || !supabase || this.queue.length === 0) {
       window.dispatchEvent(new CustomEvent('sync-status-changed'));
@@ -85,46 +150,22 @@ class OfflineSync {
 
     this.queueBusy = true;
     try {
-      while (this.queue.length > 0) {
-        const item = this.queue[0];
-        let success = false;
-        try {
-          if (item.type === 'INSERT') {
-            // upsert (non insert) sull'id generato client-side: se un retry ripete questo insert
-            // dopo un timeout la cui risposta si era persa (ma la insert originale era in realtà
-            // andata a buon fine), riscrive la stessa riga invece di crearne una duplicata.
-            const { error } = await withTimeout(supabase.from('ordini').upsert([item.data], { onConflict: 'id' }));
-            if (!error) success = true;
-            else console.error('Supabase Sync Error (insert ordine):', error);
-          } else if (item.type === 'UPDATE_ORDER' && item.data.id) {
-            const { id, ...updates } = item.data as Partial<Order> & { id: string };
-            const { error } = await withTimeout(supabase.from('ordini').update(updates).eq('id', id));
-            if (!error) success = true;
-            else console.error('Supabase Sync Error (update ordine):', error);
-          } else if (item.type === 'TABLE_UPDATE' && item.tableId) {
-            const { error } = await withTimeout(supabase.from('tavoli').update(item.tableUpdates!).eq('id', item.tableId));
-            if (!error) success = true;
-            else console.error('Supabase Sync Error (update tavolo):', error);
-          }
-        } catch (e) {
-          console.error('OfflineSync: Sync failed for item', item.id, e);
-        }
+      const fermi: PendingOrder[] = [];
+      for (;;) {
+        const item = this.queue.find((q) => !fermi.includes(q));
+        if (!item) break;
+        if (fermi.some((f) => dipendeDa(f, item))) { fermi.push(item); continue; }
 
-        if (success) {
+        const esito = await this.write(item);
+        if (esito === 'ok') {
           this.queue = this.queue.filter((q) => q.id !== item.id);
           this.saveQueue();
-        } else {
-          item.attempts = (item.attempts || 0) + 1;
-          if (item.attempts >= MAX_ATTEMPTS && this.queue.length > 1) {
-            console.error('OfflineSync: item stuck after max attempts, moving to back of queue to unblock others', item.id);
-            this.queue.shift();
-            this.queue.push(item);
-            this.saveQueue();
-            continue;
-          }
-          this.saveQueue();
-          break;
+          continue;
         }
+        item.attempts = (item.attempts || 0) + 1;
+        this.saveQueue();
+        if (esito === 'rete') break;
+        fermi.push(item);
       }
     } finally {
       this.queueBusy = false;
@@ -159,6 +200,23 @@ class OfflineSync {
       tableUpdates: updates,
     };
     this.queue.push(pending);
+    this.saveQueue();
+    this.drainTail = this.drainTail.then(() => this.drainQueue());
+    await this.drainTail;
+  }
+
+  /** Chiude le comande aperte del tavolo registrandole come vendita (contano nei report). */
+  public async closeTableOrders(nomeTavolo: string) {
+    await this.pushOrdersAction('CLOSE_ORDERS', { nome_cliente: nomeTavolo });
+  }
+
+  /** Cancella le comande aperte (per tavolo o per id) senza registrare nulla. */
+  public async deleteOpenOrders(target: { nome_cliente: string } | { id: string }) {
+    await this.pushOrdersAction('DELETE_ORDERS', target);
+  }
+
+  private async pushOrdersAction(type: 'CLOSE_ORDERS' | 'DELETE_ORDERS', data: Partial<Order>) {
+    this.queue.push({ id: newUniqueId(), type, data });
     this.saveQueue();
     this.drainTail = this.drainTail.then(() => this.drainQueue());
     await this.drainTail;

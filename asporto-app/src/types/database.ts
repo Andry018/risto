@@ -116,6 +116,7 @@ export interface Database {
           shape: 'SQUARE' | 'ROUND' | 'RECTANGLE';
           sala: string;
           note: string | null;
+          allergie: string;
           created_at: string;
         };
         Insert: {
@@ -128,6 +129,7 @@ export interface Database {
           shape?: 'SQUARE' | 'ROUND' | 'RECTANGLE';
           sala?: string;
           note?: string | null;
+          allergie?: string;
           created_at?: string;
         };
         Update: {
@@ -140,6 +142,7 @@ export interface Database {
           shape?: 'SQUARE' | 'ROUND' | 'RECTANGLE';
           sala?: string;
           note?: string | null;
+          allergie?: string;
           created_at?: string;
         };
       };

@@ -58,6 +58,8 @@ type PreContoJob = {
   tableName: string;
   covers?: number;
   total: number;
+  discount?: number;
+  discountLabel?: string;
   items: {
     nome: string;
     quantity: number;
@@ -125,12 +127,13 @@ export async function printSalaViaAgent(items: CustomizedItem[], tableName: stri
   }, agentUrl);
 }
 
-export async function printPreContoViaAgent(items: CustomizedItem[], tableName: string, total: number, agentUrl: string, printerIp?: string, printerPort?: number, covers?: number, removalDiscounts?: number[]): Promise<void> {
+export async function printPreContoViaAgent(items: CustomizedItem[], tableName: string, total: number, agentUrl: string, printerIp?: string, printerPort?: number, covers?: number, removalDiscounts?: number[], sconto?: { discount: number; discountLabel?: string }): Promise<void> {
   await sendPrintJob({
     kind: 'pre_conto',
     tableName,
     covers,
     total,
+    ...(sconto && sconto.discount > 0 ? sconto : {}),
     items: items.map((i, idx) => ({
       nome: i.nome,
       quantity: i.quantity,

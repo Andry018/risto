@@ -39,6 +39,8 @@ export interface Tavolo {
   shape: 'SQUARE' | 'ROUND' | 'RECTANGLE';
   sala: string;
   note?: string;
+  /** avviso allergie per la cucina: si azzera da solo (trigger DB) quando il tavolo torna libero */
+  allergie?: string;
   created_at?: string;
 }
 
@@ -63,8 +65,8 @@ export type Order = {
   totale: number;
   status: 'IN_ATTESA' | 'COMPLETATO';
   carrello: OrderCarrelloItem[];
-  sconto_tipo?: 'percentuale' | 'fisso';
-  sconto_valore?: number;
+  sconto_tipo?: 'percentuale' | 'fisso' | null;
+  sconto_valore?: number | null;
 };
 
 export type Reservation = {

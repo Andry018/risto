@@ -1,9 +1,9 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { Tavolo } from '../types/entities';
-import { Users, Clock, MoreVertical, ArrowRightLeft, DoorOpen, Receipt, LayoutGrid, Plus } from 'lucide-react';
-
-const ATTENTION_MINUTES = 20;
+import { ATTENTION_MINUTES, STATO_TAVOLO, durataBreve, statoTavolo } from '../lib/tableStatus';
+import { dropdownPosition } from '../lib/dropdownPosition';
+import { Users, Clock, MoreVertical, ArrowRightLeft, DoorOpen, Receipt, LayoutGrid, Plus, AlertTriangle } from 'lucide-react';
 
 interface Props {
   tables: Tavolo[];
@@ -18,29 +18,10 @@ interface Props {
   onPreConto?: (table: Tavolo) => void;
 }
 
-function elapsedStr(t: Tavolo, tableApertura: Record<string, string>, now: number): string | null {
-  const a = tableApertura[t.id];
-  if (!a) return null;
-  const diff = now - new Date(a).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'ora';
-  if (mins < 60) return `${mins}min`;
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return `${h}h ${m}min`;
-}
-
 function getElapsedMins(t: Tavolo, tableApertura: Record<string, string>, now: number): number | null {
   const a = tableApertura[t.id];
   if (!a) return null;
   return Math.floor((now - new Date(a).getTime()) / 60000);
-}
-
-function getStatusBadge(table: Tavolo, mins: number | null) {
-  if (table.status === 'LIBERO') return { label: 'Libero', text: 'text-emerald-400' };
-  if (table.status === 'PRENOTATO') return { label: 'Prenotato', text: 'text-sky-300' };
-  if (mins !== null && mins >= ATTENTION_MINUTES) return { label: 'Da controllare', text: 'text-red-300' };
-  return { label: 'Occupato', text: 'text-amber-300' };
 }
 
 function TableCard({ table, now, tableApertura, orderCount, onSelectTable, onTransferTable, onCloseTable, onPreConto }: {
@@ -54,7 +35,7 @@ function TableCard({ table, now, tableApertura, orderCount, onSelectTable, onTra
   onPreConto?: (t: Tavolo) => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [dropdownPos, setDropdownPos] = useState<{ top: number; right: number } | null>(null);
+  const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -69,19 +50,40 @@ function TableCard({ table, now, tableApertura, orderCount, onSelectTable, onTra
     return () => document.removeEventListener('mousedown', handleClick);
   }, [menuOpen]);
 
+  // Posizione calcolata sulle misure reali del pannello, prima che venga disegnato: i tavoli in fondo
+  // allo schermo aprono il menu verso l'alto, quelli nella colonna sinistra non escono di lato.
+  useLayoutEffect(() => {
+    if (!menuOpen) return;
+    const trigger = triggerRef.current;
+    const panel = panelRef.current;
+    if (!trigger || !panel) return;
+    setDropdownPos(dropdownPosition(
+      trigger.getBoundingClientRect(),
+      { width: panel.offsetWidth, height: panel.offsetHeight },
+      { width: window.innerWidth, height: window.innerHeight },
+    ));
+    // Scorrendo la lista o ruotando il telefono il menu resterebbe staccato dal suo tavolo: si chiude
+    const close = (e: Event) => {
+      if (e.target instanceof Node && panel.contains(e.target)) return;
+      setMenuOpen(false);
+    };
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [menuOpen]);
+
   const handleToggleMenu = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!menuOpen) {
-      const rect = triggerRef.current?.getBoundingClientRect();
-      if (rect) setDropdownPos({ top: rect.bottom + 6, right: window.innerWidth - rect.right });
-    }
     setMenuOpen(m => !m);
   };
 
   const mins = getElapsedMins(table, tableApertura, now);
-  const badge = getStatusBadge(table, mins);
+  const stato = STATO_TAVOLO[statoTavolo(table, mins)];
   const late = table.status === 'OCCUPATO' && mins !== null && mins >= ATTENTION_MINUTES;
-  const elapsed = table.status === 'OCCUPATO' ? elapsedStr(table, tableApertura, now) : null;
+  const elapsed = table.status === 'OCCUPATO' ? mins !== null ? durataBreve(Math.max(0, mins)) : null : null;
 
   const handleCardKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -98,18 +100,12 @@ function TableCard({ table, now, tableApertura, orderCount, onSelectTable, onTra
         onClick={() => onSelectTable(table)}
         onKeyDown={handleCardKeyDown}
         className={`relative w-full min-h-[118px] pl-4 pr-2 py-3 rounded-2xl border overflow-hidden flex flex-col items-start gap-1 transition-all active:scale-[0.97] text-left cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-gold/60 ${
-          table.status === 'LIBERO'
-            ? 'bg-surface/60 border-surface-light text-gray-300'
-            : late
-              ? 'bg-red-500/10 border-red-500/50 text-white'
-              : table.status === 'PRENOTATO'
-                ? 'bg-sky-500/10 border-sky-500/40 text-white'
-                : 'bg-amber-500/10 border-amber-500/40 text-white'
+          table.status === 'LIBERO' ? 'bg-surface/60 border-surface-light text-gray-300' : `${stato.box} text-white`
         }`}
       >
         {/* barra di stato a sinistra: si legge da lontano */}
         <span className={`absolute left-0 top-0 bottom-0 w-1.5 ${
-          table.status === 'LIBERO' ? 'bg-emerald-500/60' : late ? 'bg-red-500' : table.status === 'PRENOTATO' ? 'bg-sky-400' : 'bg-amber-400'
+          stato.pieno
         }`} />
 
         <div className="w-full flex items-start justify-between gap-1">
@@ -121,14 +117,21 @@ function TableCard({ table, now, tableApertura, orderCount, onSelectTable, onTra
               onClick={handleToggleMenu}
               aria-label={`Azioni per ${table.nome}`}
               aria-expanded={menuOpen}
-              className="-mt-1 w-9 h-9 flex items-center justify-center rounded-xl text-gray-400 hover:text-white active:bg-white/10"
+              className="-mt-2 -mr-1 w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-gray-400 hover:text-white active:bg-white/10"
             >
-              <MoreVertical size={18} />
+              <MoreVertical size={20} />
             </button>
           )}
         </div>
 
-        <span className={`text-[11px] font-bold ${badge.text}`}>{badge.label}</span>
+        <span className={`text-[12px] font-bold ${stato.testo}`}>{stato.label}</span>
+        {table.allergie && (
+          <span className="max-w-full flex items-center gap-1 text-[12px] font-bold text-red-200"><AlertTriangle size={13} className="shrink-0" /> <span className="truncate">{table.allergie}</span></span>
+        )}
+
+        {table.status === 'OCCUPATO' && !!orderCount && (
+          <span className="text-[12px] font-bold text-gray-300">{orderCount} {orderCount === 1 ? 'piatto' : 'piatti'}</span>
+        )}
 
         {table.status === 'LIBERO' ? (
           <div className="mt-auto flex items-center gap-1.5 text-xs text-gray-400">
@@ -138,12 +141,9 @@ function TableCard({ table, now, tableApertura, orderCount, onSelectTable, onTra
           <div className="mt-auto w-full flex items-end justify-between gap-2">
             <div className="flex items-center gap-1 text-sm font-bold text-gray-200">
               <Users size={14} className="opacity-70" /> {table.clienti || '–'}
-              {table.status === 'OCCUPATO' && orderCount !== undefined && orderCount > 0 && (
-                <span className="ml-1.5 text-xs font-bold text-emerald-300">· {orderCount} piatti</span>
-              )}
             </div>
             {elapsed && (
-              <div className={`flex items-center gap-1 text-sm font-black tabular-nums ${late ? 'text-red-300' : 'text-amber-200'}`}>
+              <div className={`flex items-center gap-1 text-sm font-black tabular-nums whitespace-nowrap ${late ? 'text-red-300' : 'text-amber-200'}`}>
                 <Clock size={13} /> {elapsed}
               </div>
             )}
@@ -152,13 +152,13 @@ function TableCard({ table, now, tableApertura, orderCount, onSelectTable, onTra
       </div>
 
       {/* Dropdown via portale — evita clipping da overflow-y-auto del grid */}
-      {menuOpen && dropdownPos && createPortal(
+      {menuOpen && createPortal(
         <div
           ref={panelRef}
-          style={{ position: 'fixed', top: dropdownPos.top, right: dropdownPos.right, zIndex: 9999 }}
-          className="w-52 bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl shadow-black/50 overflow-hidden"
+          style={{ position: 'fixed', top: dropdownPos?.top ?? 0, left: dropdownPos?.left ?? 0, zIndex: 9999 }}
+          className="w-52 bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl shadow-black/50 max-h-[calc(100dvh-16px)] overflow-y-auto"
         >
-          <p className="px-4 py-2 text-[10px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-800">
+          <p className="px-4 py-2 text-[12px] font-black uppercase tracking-widest text-gray-400 border-b border-gray-800">
             {table.nome} · Azioni
           </p>
           {onTransferTable && (
@@ -209,7 +209,7 @@ export default function TableGrid({ tables, activeRoom, now, tableApertura, tabl
       <div className="flex-1 overflow-y-auto p-6 pt-2 flex flex-col items-center justify-center text-center">
         <LayoutGrid size={48} strokeWidth={1} className="mb-4 text-gray-400" />
         <p className="text-sm font-black uppercase tracking-widest text-gray-400">Nessun tavolo in questa sala</p>
-        <p className="mt-1 text-[10px] uppercase tracking-[0.3em] text-gray-400">Seleziona un&apos;altra sala o aggiungi tavoli</p>
+        <p className="mt-1 text-[12px] uppercase tracking-[0.3em] text-gray-400">Seleziona un&apos;altra sala o aggiungi tavoli</p>
       </div>
     );
   }

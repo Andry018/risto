@@ -5,7 +5,7 @@ import { supabase, IS_DEMO_MODE } from '../lib/supabase';
 import type { Order, Product, Ingredient, OrderCarrelloItem, CustomizedItem, MagazzinoArticolo } from '../types/entities';
 import { newUniqueId } from '../lib/id';
 import { MOCK_PRODUCTS, MOCK_INGREDIENTS, MOCK_TABLES } from '../lib/MockData';
-import { ShoppingCart, Plus, Minus, Trash2, Search, CheckCircle, Calculator, Save, WifiOff, LayoutDashboard, Edit3, X, Users, Receipt, Printer, Sandwich, Pause, UtensilsCrossed, CreditCard, ChefHat } from 'lucide-react';
+import { ShoppingCart, Plus, Minus, Trash2, Search, CheckCircle, Calculator, Save, WifiOff, LayoutDashboard, Edit3, X, Users, Receipt, Printer, Sandwich, Pause, UtensilsCrossed, CreditCard, ChefHat, AlertTriangle } from 'lucide-react';
 import BillsHistoryModal from './BillsHistoryModal';
 import CashPaymentModal from './CashPaymentModal';
 import CardPaymentModal from './CardPaymentModal';
@@ -20,6 +20,7 @@ import { syncManager } from '../lib/OfflineSync';
 import { useRearScreen } from '../lib/rearScreen';
 import { calculateItemPrice, roundCents } from '../lib/priceUtils';
 import { getItemKey, qtyByKey, computePending } from '../lib/orderPending';
+import { applySconto, sameSconto, scontoFromOrder, scontoLabel, scontoToOrder, NESSUNO_SCONTO, type Sconto } from '../lib/sconto';
 import { applyItemSplit, splitAmount, subtractSaved, type ItemSelection } from '../lib/splitByItems';
 import { useToast } from './Toast';
 import { useConfirm } from './ConfirmModal';
@@ -72,6 +73,11 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
   const [showBillReview, setShowBillReview] = useState(false);
   const [scontoTipo, setScontotipo] = useState<'percentuale' | 'fisso' | null>(null);
   const [scontoValore, setScontoValore] = useState(0);
+  const sconto: Sconto = { tipo: scontoTipo, valore: scontoValore };
+  /** Sconto già salvato sull'ordine: se quello a schermo è diverso ci sono modifiche da salvare. */
+  const [savedSconto, setSavedScontoState] = useState<Sconto>(NESSUNO_SCONTO);
+  /** Nota allergie scritta dal cameriere sul tavolo */
+  const [tableAllergie, setTableAllergie] = useState('');
   const [discountModalOpen, setDiscountModalOpen] = useState(false);
   const [discountDraftTipo, setDiscountDraftTipo] = useState<'percentuale' | 'fisso'>('percentuale');
   const [discountDraftValue, setDiscountDraftValue] = useState('');
@@ -123,7 +129,22 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
     for (const [key, qty] of current) {
       if (saved.get(key) !== qty) return true;
     }
-    return false;
+    return !sameSconto(scontoRef.current, savedScontoRef.current);
+  }
+
+  function setSavedSconto(s: Sconto) { savedScontoRef.current = s; setSavedScontoState(s); }
+
+  /** Imposta lo sconto a schermo come già salvato (caricato da un ordine, o azzerato a fine conto). */
+  function loadSconto(s: Sconto) {
+    setScontotipo(s.tipo);
+    setScontoValore(s.valore);
+    setSavedSconto(s);
+  }
+
+  async function fetchTableAllergie() {
+    if (IS_DEMO_MODE || !supabase || !tableId) { setTableAllergie(''); return; }
+    const { data } = await supabase.from('tavoli').select('allergie, clienti').eq('id', tableId).maybeSingle();
+    if (data) { setTableAllergie(data.allergie || ''); setTableClienti(data.clienti || 0); }
   }
 
   async function handleBack() {
@@ -153,6 +174,9 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
   const [savedQtys, setSavedQtysState] = useState<Map<string, number>>(new Map());
   const setSavedQtys = (m: Map<string, number>) => { savedItemQtysRef.current = m; setSavedQtysState(m); };
   const cartRef = useRef<CustomizedItem[]>(cart);
+  const scontoRef = useRef<Sconto>(sconto);
+  const savedScontoRef = useRef<Sconto>(NESSUNO_SCONTO);
+  scontoRef.current = sconto;
   productsRef.current = products;
   ingredientsRef.current = ingredients;
   cartRef.current = cart;
@@ -266,11 +290,13 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       }
       setCart(mappedCart);
       setSavedQtys(qtyByKey(mappedCart));
+      loadSconto(scontoFromOrder(order));
       if (mappedCart.length > 0) setShowBillReview(true);
     } else if (tableId) {
       // Nessun ordine sul server: da un evento realtime (force=false) non sovrascrivere un carrello
       // con piatti non ancora inviati, altrimenti resterebbe solo la riga COPERTO.
       if (!force && hasUnsavedChanges()) return;
+      loadSconto(NESSUNO_SCONTO);
       const { data: table } = await supabase.from('tavoli').select('clienti').eq('id', tableId).single();
       if (table) {
         setTableClienti(table.clienti || 0);
@@ -328,6 +354,8 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       void fetchExistingOrder();
     }
   }, [tableId, products.length]);
+
+  useEffect(() => { void fetchTableAllergie(); }, [tableId]);
 
   useEffect(() => {
     if (searchParams.get('showHold') === 'true') setBillsSuspendedOpen(true);
@@ -387,6 +415,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
               });
             }
             localUpdateRef.current = false;
+            void fetchTableAllergie();
             void fetchExistingOrder(false);
           }
         )
@@ -490,14 +519,12 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
 
   const total = cart.reduce((sum, item) => sum + calculateItemPrice(item, ingredients), 0);
 
-  const discountedTotal = roundCents(scontoTipo === 'percentuale'
-    ? total * (1 - scontoValore / 100)
-    : scontoTipo === 'fisso'
-    ? Math.max(0, total - scontoValore)
-    : total);
+  const discountedTotal = applySconto(total, sconto);
 
   /** Cosa non è ancora stato inviato in cucina (etichette NUOVO e pulsante INVIA). */
-  const pending = computePending(cart, savedQtys, ingredients);
+  const cartPending = computePending(cart, savedQtys, ingredients);
+  // Anche uno sconto messo o tolto va salvato, altrimenti si perde riaprendo il tavolo
+  const pending = { ...cartPending, dirty: cartPending.dirty || !sameSconto(sconto, savedSconto) };
 
   /** Ristampa di cucina, sala o tutto: chiede conferma (doppioni in cucina) e segnala gli errori. */
   const reprint = async (kind: 'tutto' | 'cucina' | 'sala') => {
@@ -516,7 +543,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
     setPrintBusy('comanda');
     try {
       const orderTime = new Date().toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-      if (kind === 'cucina') await printKitchenViaAgent(items, tableName || 'Tavolo', getPrintAgentUrl(), getPrinterIp(), getPrinterPort(), orderTime);
+      if (kind === 'cucina') await printKitchenViaAgent(items, tableName || 'Tavolo', getPrintAgentUrl(), getPrinterIp(), getPrinterPort(), orderTime, tableAllergie || undefined);
       else await printSalaViaAgent(items, tableName || 'Tavolo', getPrintAgentUrl(), getPrinterIp(), getPrinterPort());
       toast.addToast({ type: 'success', title: 'Ristampata', message: `Comanda ${kind} inviata alla stampante.`, duration: 2500 });
     } catch (error) {
@@ -568,7 +595,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
             }
           };
         }),
-        ...(scontoTipo ? { sconto_tipo: scontoTipo, sconto_valore: scontoValore } : {}),
+        ...scontoToOrder(sconto),
       };
 
       if (activeOrderId) {
@@ -585,6 +612,9 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       setActiveOrderId(null);
       setSavedQtys(new Map());
       rearScreen.pulse('paid', discountedTotal);
+      // Senza, al banco lo sconto restava attivo anche per il cliente dopo
+      loadSconto(NESSUNO_SCONTO);
+      setTableAllergie('');
       setOrderSuccess(true);
       setCart([]);
       setTimeout(() => {
@@ -610,7 +640,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
         lineTotals: cart.map(i => calculateItemPrice(i, ingredients)),
         subtotal: total,
         discount: Math.max(0, total - discountedTotal),
-        discountLabel: scontoTipo === 'percentuale' ? `${scontoValore}%` : (scontoTipo === 'fisso' ? `-€${scontoValore.toFixed(2)}` : undefined),
+        discountLabel: scontoLabel(sconto),
       });
       toast.addToast({ type: 'success', title: 'Ricevuta stampata', message: 'Inviata alla stampante.', duration: 2500 });
     } catch (error) {
@@ -636,7 +666,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       const failed: string[] = [];
       let reason: unknown;
       if (cucinaItems.length > 0) {
-        await printKitchenViaAgent(cucinaItems, tableLabel, getPrintAgentUrl(), getPrinterIp(), getPrinterPort(), orderTime)
+        await printKitchenViaAgent(cucinaItems, tableLabel, getPrintAgentUrl(), getPrinterIp(), getPrinterPort(), orderTime, tableAllergie || undefined)
           .catch((e: unknown) => { failed.push('cucina'); reason = e; });
       }
       if (salaItems.length > 0) {
@@ -711,7 +741,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
             }
           };
         }),
-        ...(scontoTipo ? { sconto_tipo: scontoTipo, sconto_valore: scontoValore } : {}),
+        ...scontoToOrder(sconto),
       };
 
       if (isUpdate) {
@@ -726,6 +756,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
 
       // Update saved quantities after successful save
       setSavedQtys(qtyByKey(cart));
+      setSavedSconto(sconto);
 
       // Print delta items if any
       if (printItems.length > 0) {
@@ -738,7 +769,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
         const failed: string[] = [];
         let reason: unknown;
         if (cucinaItems.length > 0) {
-          await printKitchenViaAgent(cucinaItems, label, getPrintAgentUrl(), getPrinterIp(), getPrinterPort(), orderTime)
+          await printKitchenViaAgent(cucinaItems, label, getPrintAgentUrl(), getPrinterIp(), getPrinterPort(), orderTime, tableAllergie || undefined)
             .catch((e: unknown) => { failed.push('cucina'); reason = e; });
         }
         if (salaItems.length > 0) {
@@ -758,22 +789,21 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
   const handleFreeTable = async () => {
     if (!tableId) return;
     if (!(await requireManagerPin('liberare il tavolo senza vendita'))) return;
-    const ok = await confirm({ title: 'Libera tavolo', message: 'Liberare il tavolo elimina la comanda corrente senza registrare una vendita. Continuare?', destructive: true });
+    const ok = await confirm({ title: 'Libera tavolo', message: 'La comanda viene CANCELLATA: non resta nei report né nello storico. Se il conto è stato pagato usa invece Chiudi conto. Continuare?', destructive: true });
     if (!ok) return;
 
     localUpdateRef.current = true;
     try {
-      if (activeOrderId) {
-        await syncManager.pushOrder({ id: activeOrderId, status: 'COMPLETATO' as const });
-      } else if (tableName) {
-        await syncManager.pushOrder({ nome_cliente: tableName, status: 'COMPLETATO' as const, totale: 0, carrello: [], orario_ritiro: '' });
-      }
+      // Tutte le comande aperte del tavolo, più quella a schermo se arriva da un sospeso con altro nome
+      if (tableName) await syncManager.deleteOpenOrders({ nome_cliente: tableName });
+      if (activeOrderId) await syncManager.deleteOpenOrders({ id: activeOrderId });
       await syncManager.pushTableUpdate(tableId, { status: 'LIBERO', clienti: 0 });
       setActiveOrderId(null);
       setSavedQtys(new Map());
       setCart([]);
-      setScontotipo(null);
-      setScontoValore(0);
+      loadSconto(NESSUNO_SCONTO);
+      setTableAllergie('');
+      setShowBillReview(false);
       setSplitType('NONE');
       setSplitResult(null);
       setTableClienti(0);
@@ -825,8 +855,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       };
     });
     setCart(mappedCart);
-    setScontotipo(order.sconto_tipo || null);
-    setScontoValore(order.sconto_valore || 0);
+    loadSconto(scontoFromOrder(order));
     setBillsTableOpen(false);
     setBillsDayOpen(false);
     setBillsSuspendedOpen(false);
@@ -874,7 +903,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
             }
           };
         }),
-        ...(scontoTipo ? { sconto_tipo: scontoTipo, sconto_valore: scontoValore } : {}),
+        ...scontoToOrder(sconto),
       };
 
       if (activeOrderId) {
@@ -890,6 +919,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       setActiveOrderId(null);
       setSavedQtys(new Map());
       setCart([]);
+      loadSconto(NESSUNO_SCONTO);
       void fetchMagazzino();
       toast.addToast({
         type: 'success',
@@ -966,15 +996,20 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
         carrello: cartToCarrello(pay.paid),
       });
       const restTotale = splitAmount(pay.remaining, ingredients, discountRatio);
+      // Uno sconto in euro è già stato usato in parte: su ciò che resta vale solo la quota rimanente
+      const restSconto: Sconto = scontoTipo === 'fisso'
+        ? { tipo: 'fisso', valore: roundCents(splitAmount(pay.remaining, ingredients) - restTotale) }
+        : sconto;
       if (activeOrderId) {
-        await syncManager.pushOrder({ id: activeOrderId, carrello: cartToCarrello(pay.remaining), totale: restTotale });
+        await syncManager.pushOrder({ id: activeOrderId, carrello: cartToCarrello(pay.remaining), totale: restTotale, ...scontoToOrder(restSconto) });
       } else {
         setActiveOrderId(await syncManager.pushOrder({
           nome_cliente: tableName || 'POS VENDITA', orario_ritiro: orario, totale: restTotale,
-          status: 'IN_ATTESA' as const, carrello: cartToCarrello(pay.remaining),
+          status: 'IN_ATTESA' as const, carrello: cartToCarrello(pay.remaining), ...scontoToOrder(restSconto),
         }));
       }
       setCart(pay.remaining);
+      loadSconto(restSconto);
       setSavedQtys(subtractSaved(savedItemQtysRef.current, pay.paid));
       setItemSelection({});
       setItemSplitPaying(null);
@@ -1034,6 +1069,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
           ingredients={ingredients}
           tableName={tableName}
           covers={tableClienti}
+          allergie={tableAllergie}
           total={total}
           discountedTotal={discountedTotal}
           scontoTipo={scontoTipo}
@@ -1058,10 +1094,10 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
 
       {/* Lato sinistro: Categorie Menu (stile URY) */}
       <aside className="w-[88px] shrink-0 bg-surface/80 border-r border-surface-light flex flex-col items-center py-4 gap-1 overflow-y-auto">
-        <div className="text-[9px] font-black uppercase tracking-[0.3em] text-gray-500 mb-1 pb-2 border-b border-surface-light w-full text-center">CATEGORIE</div>
+        <div className="text-[12px] font-bold text-gray-400 mb-1 pb-2 border-b border-surface-light w-full text-center">Categorie</div>
         <button
           onClick={() => setActiveCategory(null)}
-          className={`w-[72px] h-[52px] rounded-2xl border flex items-center justify-center transition-all active:scale-90 text-[10px] font-black uppercase tracking-wider ${
+          className={`w-[76px] h-[52px] rounded-2xl border flex items-center justify-center transition-all active:scale-90 text-[12px] font-black uppercase tracking-wider ${
             activeCategory === null
               ? 'bg-gold border-gold text-black shadow-lg shadow-gold/20'
               : 'bg-charcoal border-surface-light text-gray-500 hover:text-white hover:border-gray-500'
@@ -1087,80 +1123,66 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
               key={def.label}
               type="button"
               onClick={() => setActiveCategory(isActive ? null : def.label)}
-              className={`w-[72px] h-[52px] rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-90 ${
+              className={`w-[76px] min-h-[56px] py-1 rounded-2xl border flex flex-col items-center justify-center gap-0.5 transition-all active:scale-90 ${
                 isActive
                   ? 'bg-gold border-gold text-black shadow-lg shadow-gold/20'
-                  : 'bg-charcoal border-surface-light text-gray-500 hover:text-white hover:border-gray-500'
+                  : 'bg-charcoal border-surface-light text-gray-300 hover:text-white hover:border-gray-500'
               }`}
             >
               <span className="text-base leading-none">{icons[def.label] || '📋'}</span>
-              <span className="text-[9px] font-black uppercase tracking-wider leading-tight text-center px-0.5">{def.label}</span>
+              <span className="text-[12px] font-bold leading-tight text-center px-0.5">{def.label}</span>
             </button>
           );
         })}
         <div className="mt-auto pt-2 border-t border-surface-light w-full flex flex-col items-center gap-1">
           <button
             onClick={() => setPaninoModalOpen(true)}
-            className="w-[72px] h-[40px] rounded-2xl border border-gold/30 bg-gold/10 text-gold text-[10px] font-black uppercase tracking-wider transition-all hover:bg-gold/20 active:scale-90 flex items-center justify-center gap-1"
+            className="w-[76px] h-11 rounded-2xl border border-gold/30 bg-gold/10 text-gold text-[12px] font-bold transition-all hover:bg-gold/20 active:scale-90 flex items-center justify-center gap-1"
           >
             <Sandwich size={14} /> Panino
           </button>
           <button
             onClick={() => setCustomItemModalOpen(true)}
-            className="w-[72px] h-[40px] rounded-2xl border border-emerald-400/30 bg-emerald-500/10 text-emerald-400 text-[10px] font-black uppercase tracking-wider transition-all hover:bg-emerald-500/20 active:scale-90 flex items-center justify-center gap-1"
+            className="w-[76px] h-11 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 text-emerald-400 text-[12px] font-bold transition-all hover:bg-emerald-500/20 active:scale-90 flex items-center justify-center gap-1"
           >
-            <UtensilsCrossed size={14} /> Personal.
+            <UtensilsCrossed size={14} /> Extra
           </button>
         </div>
       </aside>
 
       {/* Colonna centrale: Menu Prodotti */}
-      <div className="flex-1 flex flex-col min-w-0 p-4 md:p-6 lg:p-8 min-h-0">
-        <header className="mb-4 sm:mb-6 lg:mb-8 flex flex-col gap-4 sm:gap-6">
-          <div className="flex justify-between items-center">
-            <div className="flex items-center gap-4 sm:gap-6">
-              <button
-                onClick={() => void handleBack()}
-                className="p-2.5 bg-surface border border-surface-light rounded-xl text-gray-500 hover:text-white transition-all shadow-xl sm:p-3 sm:rounded-2xl"
-              >
-                <LayoutDashboard className="w-5 h-5 sm:w-6 sm:h-6" />
+      <div className="flex-1 flex flex-col min-w-0 p-4 lg:p-6 min-h-0">
+        <header className="mb-4 flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+            <button
+              onClick={() => void handleBack()}
+              aria-label="Torna indietro"
+              className="w-12 h-12 shrink-0 flex items-center justify-center bg-surface border border-surface-light rounded-2xl text-gray-400 hover:text-white active:scale-95"
+            >
+              <LayoutDashboard className="w-6 h-6" />
+            </button>
+            {/* Quale conto si sta battendo: deve leggersi sempre, anche col riepilogo chiuso */}
+            <div className="min-w-0 mr-auto">
+              <h1 className="text-3xl font-black text-white tracking-tight leading-none truncate">{tableName || 'Banco'}</h1>
+              <p className="mt-1 text-sm font-bold text-gray-400">
+                {tableId ? (tableClienti > 0 ? `${tableClienti} coperti` : 'Tavolo') : tableName ? 'Conto con nome' : 'Vendita senza tavolo'}
+                {pendingSyncCount > 0 && (
+                  <span className="ml-2 inline-flex items-center gap-1 text-sky-300"><WifiOff size={12} /> {pendingSyncCount} da sincronizzare</span>
+                )}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              {tableName && (
+                <button type="button" onClick={() => setBillsTableOpen(true)} className="min-h-11 inline-flex items-center gap-1.5 px-3 rounded-xl bg-charcoal border border-surface-light text-[13px] font-bold text-gray-300 active:scale-95">
+                  <Receipt size={15} /> Storico
+                </button>
+              )}
+              <button type="button" onClick={() => setBillsDayOpen(true)} className="min-h-11 inline-flex items-center gap-1.5 px-3 rounded-xl bg-charcoal border border-surface-light text-[13px] font-bold text-gray-300 active:scale-95">
+                <Receipt size={15} /> Oggi
               </button>
-              <div>
-                <div className="flex items-center gap-3">
-                  <h2 className="text-xs sm:text-sm text-gray-400 font-bold tracking-widest uppercase italic">Comanda & Conto</h2>
-                  {pendingSyncCount > 0 && (
-                    <span className="flex items-center gap-1 px-2 py-0.5 bg-blue-500 text-white text-[9px] font-black rounded uppercase animate-pulse">
-                      <WifiOff size={8} /> Sincronizzazione in corso ({pendingSyncCount})
-                    </span>
-                  )}
-                </div>
-                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white mt-0.5">POS <span className="text-gold italic">TERMINAL</span></h1>
-                <div className="flex flex-wrap gap-1.5 sm:gap-2 mt-2 sm:mt-3">
-                  <button
-                    type="button"
-                    onClick={() => setBillsDayOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-charcoal border border-surface-light text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-gray-300 hover:text-gold hover:border-gold/30 transition-all"
-                  >
-                    <Receipt className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Conti oggi
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBillsSuspendedOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-charcoal border border-surface-light text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-amber-500 hover:bg-amber-500/10 hover:border-amber-500/30 transition-all"
-                  >
-                    <Pause className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Conti Sospesi
-                  </button>
-                  {tableName && (
-                    <button
-                      type="button"
-                      onClick={() => setBillsTableOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-charcoal border border-surface-light text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-gray-300 hover:text-gold hover:border-gold/30 transition-all"
-                    >
-                      <Receipt className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Storico tavolo
-                    </button>
-                  )}
-                </div>
-              </div>
+              <button type="button" onClick={() => setBillsSuspendedOpen(true)} className="min-h-11 inline-flex items-center gap-1.5 px-3 rounded-xl bg-charcoal border border-surface-light text-[13px] font-bold text-amber-400 active:scale-95">
+                <Pause size={15} /> Sospesi
+              </button>
             </div>
           </div>
 
@@ -1210,7 +1232,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
         <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar pb-12">
           {(() => {
             const showSub = activeCategory === 'Bevande' || (!activeCategory && filteredProducts.some(p => p.categoria === 'Bevande'));
-            const gridClass = 'grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 xxl:grid-cols-5 gap-4';
+            const gridClass = 'grid grid-cols-2 min-[1100px]:landscape:grid-cols-3 min-[1360px]:landscape:grid-cols-4 gap-3';
             // Va dichiarata PRIMA dei return: renderProductCard (sotto) la usa, e il codice dopo un return
             // non viene mai eseguito (il minificatore lo elimina → "P is not defined" all'apertura del tavolo)
             const stockByProdotto = new Map<string, MagazzinoArticolo>(
@@ -1232,7 +1254,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
                   )}
                   {subcats.map(sub => (
                     <div key={sub}>
-                      <div className="text-[10px] font-black text-gold uppercase tracking-widest py-3 mb-2 border-b border-surface-light">{sub}</div>
+                      <div className="text-[12px] font-black text-gold uppercase tracking-widest py-3 mb-2 border-b border-surface-light">{sub}</div>
                       <div className={gridClass}>
                         {bevande.filter(p => (p.sottocategoria || 'Altro') === sub).map(p => renderProductCard(p))}
                       </div>
@@ -1258,7 +1280,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
                 <div
                   key={product.id}
                   onClick={() => isTrulyAvailable && handleProductClick(product)}
-                  className={`bg-surface border p-5 rounded-[24px] flex flex-col justify-between text-left transition-all active:scale-95 group shadow-xl h-44 relative overflow-hidden cursor-pointer ${
+                  className={`bg-surface border p-4 rounded-[20px] flex flex-col justify-between gap-3 text-left transition-all active:scale-95 group shadow-xl min-h-36 relative overflow-hidden cursor-pointer ${
                     !isTrulyAvailable ? 'border-red-500/20 grayscale opacity-60 cursor-not-allowed'
                     : inCart ? 'border-gold/60 ring-2 ring-gold/20'
                     : 'border-surface-light hover:border-gold/40'
@@ -1266,20 +1288,20 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
                 >
                   {inCart && (
                     <div className="absolute top-2 right-2 z-10">
-                      <span className="bg-gold text-black text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-lg shadow-gold/30">×{cartCount}</span>
+                      <span className="bg-gold text-black text-[12px] font-black px-2.5 py-0.5 rounded-full shadow-lg shadow-gold/30">×{cartCount}</span>
                     </div>
                   )}
                   <div>
-                    <h3 className={`font-bold text-lg leading-tight transition-colors ${isTrulyAvailable ? 'group-hover:text-gold' : 'text-gray-500 line-through'}`}>{product.nome}</h3>
-                    <p className={`text-[10px] font-black uppercase tracking-widest mt-1 ${isTrulyAvailable ? 'text-gray-500' : 'text-red-500'}`}>
+                    <h3 className={`font-bold text-[17px] leading-tight break-words transition-colors ${inCart ? 'pr-8' : ''} ${isTrulyAvailable ? 'group-hover:text-gold' : 'text-gray-500 line-through'}`}>{product.nome}</h3>
+                    <p className={`text-[12px] font-black uppercase tracking-widest mt-1 ${isTrulyAvailable ? 'text-gray-500' : 'text-red-500'}`}>
                       {product.categoria}
                     </p>
                   </div>
-                  <div className="flex justify-between items-end">
+                  <div className="flex flex-wrap justify-between items-end gap-2">
                     <div className="flex flex-col">
                       <span className={`text-xl font-black ${isTrulyAvailable ? 'text-white' : 'text-gray-500'}`}>€{product.prezzo.toFixed(2)}</span>
                       {linkedArticle && (
-                        <span className={`text-[9px] font-black uppercase tracking-wider ${linkedArticle.quantita <= (linkedArticle.soglia_minima || 0) ? 'text-rose-400' : 'text-sky-400'}`}>
+                        <span className={`text-[12px] font-black uppercase tracking-wider ${linkedArticle.quantita <= (linkedArticle.soglia_minima || 0) ? 'text-rose-400' : 'text-sky-400'}`}>
                           Frigo: {linkedArticle.quantita}{linkedArticle.target_frigo ? `/${linkedArticle.target_frigo}` : ''}
                         </span>
                       )}
@@ -1287,13 +1309,15 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
                     <div className="flex items-center gap-1.5">
                       <button
                         onClick={(e) => { e.stopPropagation(); if (isTrulyAvailable) openCustomization(product); }}
-                        className={`p-2 rounded-xl border transition-all active:scale-95 ${isTrulyAvailable ? 'bg-charcoal border-surface-light text-gold hover:bg-surface-light' : 'opacity-50'}`}
+                        aria-label={`Personalizza ${product.nome}`}
+                        className={`w-10 h-10 flex items-center justify-center rounded-xl border transition-all active:scale-95 ${isTrulyAvailable ? 'bg-charcoal border-surface-light text-gold hover:bg-surface-light' : 'opacity-50'}`}
                       >
                         <Edit3 size={16} />
                       </button>
                       <button
                         onClick={(e) => { e.stopPropagation(); if (isTrulyAvailable) addToCart(product); }}
-                        className="p-2 rounded-xl bg-gold text-black font-bold shadow-lg shadow-gold/20 active:scale-95 transition-all hover:bg-gold-hover"
+                        aria-label={`Aggiungi ${product.nome}`}
+                        className="w-10 h-10 flex items-center justify-center rounded-xl bg-gold text-black font-bold shadow-lg shadow-gold/20 active:scale-95 transition-all hover:bg-gold-hover"
                       >
                         <Plus size={16} />
                       </button>
@@ -1306,16 +1330,16 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
         </div>
       </div>
 
-      <aside className="w-full max-w-[450px] shrink-0 md:portrait:w-[320px] md:landscape:w-[420px] lg:landscape:w-[450px] bg-surface flex flex-col min-h-0 border-l border-surface-light shadow-2xl relative overflow-hidden">
+      <aside className="w-full max-w-[450px] shrink-0 sm:portrait:w-[290px] md:portrait:w-[320px] md:landscape:w-[400px] lg:landscape:w-[420px] bg-surface flex flex-col min-h-0 border-l border-surface-light shadow-2xl relative overflow-hidden">
         {/* Decor */}
         <div className="absolute top-0 right-0 w-32 h-32 bg-gold/5 blur-3xl pointer-events-none" />
 
-        <header className="p-4 sm:p-6 lg:p-8 border-b border-surface-light flex justify-between items-center bg-surface-light/20 relative z-10">
+        <header className="p-3 lg:px-4 border-b border-surface-light flex justify-between items-center bg-surface-light/20 relative z-10">
           <div className="flex items-center gap-3 sm:gap-4">
-            <div className="w-10 h-10 sm:w-12 sm:h-12 bg-charcoal rounded-xl sm:rounded-2xl flex items-center justify-center text-gold border border-surface-light shadow-xl">
-              <Calculator className="w-5 h-5 sm:w-6 sm:h-6" />
+            <div className="w-10 h-10 bg-charcoal rounded-xl portrait:hidden flex items-center justify-center text-gold border border-surface-light">
+              <Calculator className="w-5 h-5" />
             </div>
-            <h2 className="text-lg sm:text-xl font-black text-white uppercase italic">SCONTRINO</h2>
+            <h2 className="text-lg font-black text-white">Scontrino</h2>
           </div>
           <button
             onClick={() => setShowBillReview(true)}
@@ -1327,54 +1351,52 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
           </button>
           <button 
             onClick={clearCart}
-            className="p-3 sm:p-4 bg-charcoal border border-surface-light rounded-xl sm:rounded-2xl text-gray-500 hover:text-red-500 hover:border-red-500/20 transition-all active:scale-90"
+            className="w-11 h-11 shrink-0 flex items-center justify-center bg-charcoal border border-surface-light rounded-xl text-gray-400 hover:text-red-500 hover:border-red-500/20 transition-all active:scale-90"
             title="Svuota carrello"
+            aria-label="Svuota carrello"
           >
             <Trash2 className="w-4.5 h-4.5 sm:w-5.5 sm:h-5.5" />
           </button>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6 space-y-4 sm:space-y-6 custom-scrollbar relative z-10">
+        <div className="flex-1 overflow-y-auto p-3 custom-scrollbar relative z-10">
           {cart.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-gray-600 opacity-50">
               <ShoppingCart className="w-16 h-16 mb-4" />
-              <p className="font-black uppercase tracking-widest text-[10px]">Aggiungi prodotti</p>
+              <p className="font-black uppercase tracking-widest text-[12px]">Aggiungi prodotti</p>
             </div>
           ) : (
-            <div className="space-y-3">
-              {cart.map(item => (
-                <div key={item.uniqueId} className={`bg-charcoal/50 border rounded-2xl p-4 flex flex-col border-l-4 ${pending.newQtyById.has(item.uniqueId) ? 'border-gold/50 border-l-gold' : 'border-surface-light border-l-surface-light'}`}>
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex-1 min-w-0 pr-4">
-                      <p className="font-bold text-white text-base leading-snug line-clamp-2">{item.nome}</p>
-                      {pending.newQtyById.has(item.uniqueId) && (
-                        <span className="inline-block mt-1 text-[10px] font-black uppercase px-1.5 py-0.5 rounded-md bg-gold text-black">
-                          {pending.newQtyById.get(item.uniqueId) === item.quantity ? 'nuovo' : `+${pending.newQtyById.get(item.uniqueId)} nuovo`}
+            <div className="space-y-2">
+              {cart.map(item => {
+                const nuovi = pending.newQtyById.get(item.uniqueId) || 0;
+                return (
+                  // In orizzontale tutto su una riga; in verticale (colonna stretta) il nome sta sopra ai comandi
+                  <div key={item.uniqueId} className={`bg-charcoal/50 border rounded-2xl p-2 border-l-4 flex flex-wrap landscape:flex-nowrap items-center gap-2 ${nuovi > 0 ? 'border-gold/50 border-l-gold' : 'border-surface-light border-l-surface-light'}`}>
+                    <button onClick={() => editCartItem(item)} aria-label={`Modifica ${item.nome}`} className="basis-full landscape:basis-0 landscape:order-2 grow min-w-0 min-h-10 px-1 text-left active:opacity-70">
+                      <span className="block font-bold text-white text-[15px] leading-snug line-clamp-2">
+                        {item.nome}{'\u00A0'}<Edit3 size={12} className="inline text-gray-500" />
+                      </span>
+                      {(nuovi > 0 || item.addedIngredients.length > 0 || item.removedIngredients.length > 0 || item.notes) && (
+                        <span className="flex flex-wrap gap-1 mt-1 text-[12px] font-bold leading-tight">
+                          {nuovi > 0 && <span className="px-1.5 py-0.5 rounded-md bg-gold text-black">{nuovi === item.quantity ? 'nuovo' : `+${nuovi} nuovo`}</span>}
+                          {item.addedIngredients.map(a => <span key={a.nome} className="text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">+{a.nome}</span>)}
+                          {item.removedIngredients.map(r => <span key={r} className="text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded">NO {r}</span>)}
+                          {item.notes && <span className="text-amber-400 italic w-full">{item.notes}</span>}
                         </span>
                       )}
-                      <div className="flex flex-wrap gap-1 mt-1.5">
-                        {item.addedIngredients.map(a => <span key={a.nome} className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">+{a.nome}</span>)}
-                        {item.removedIngredients.map(r => <span key={r} className="text-[10px] font-bold text-red-400 bg-red-500/10 px-2 py-0.5 rounded">NO {r}</span>)}
-                        {item.notes && <p className="text-[10px] text-amber-500 italic w-full font-bold">* {item.notes}</p>}
-                      </div>
+                    </button>
+                    <div className="landscape:order-1 flex items-center shrink-0 bg-surface rounded-xl border border-surface-light">
+                      <button onClick={() => removeFromCart(item.uniqueId)} aria-label={`Togli un ${item.nome}`} className="w-10 h-10 flex items-center justify-center text-gray-300 active:scale-90"><Minus size={18} /></button>
+                      <span className="w-6 text-center font-black text-white text-base tabular-nums">{item.quantity}</span>
+                      <button onClick={() => addToCart(item)} aria-label={`Aggiungi un ${item.nome}`} className="w-10 h-10 flex items-center justify-center text-gold active:scale-90"><Plus size={18} /></button>
                     </div>
-                    <button onClick={() => removeEntireItem(item.uniqueId)} className="p-3 text-gray-600 hover:text-red-500 transition-colors active:scale-90">
-                      <Trash2 className="w-4.5 h-4.5" />
+                    <p className="order-3 ml-auto shrink-0 text-white font-black text-[15px] tabular-nums">€{calculateItemPrice(item, ingredients).toFixed(2)}</p>
+                    <button onClick={() => removeEntireItem(item.uniqueId)} aria-label={`Elimina ${item.nome}`} className="order-4 w-10 h-10 shrink-0 flex items-center justify-center text-gray-500 hover:text-red-500 active:scale-90">
+                      <Trash2 size={17} />
                     </button>
                   </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-surface-light/50">
-                    <button onClick={() => editCartItem(item)} className="px-3 py-2 text-[10px] font-black uppercase text-gray-500 hover:text-white flex items-center gap-1.5 bg-charcoal rounded-xl border border-surface-light hover:border-gold/30 transition-all active:scale-90">
-                      <Edit3 className="w-3.5 h-3.5" /> MODIFICA
-                    </button>
-                    <div className="flex items-center gap-3 bg-surface p-1.5 rounded-xl border border-surface-light shadow-lg">
-                      <button onClick={() => removeFromCart(item.uniqueId)} className="w-10 h-10 flex items-center justify-center bg-charcoal hover:bg-gold/20 hover:text-gold rounded-xl text-gray-500 transition-all active:scale-90"><Minus className="w-4.5 h-4.5" /></button>
-                      <span className="w-8 text-center font-black text-white text-lg">{item.quantity}</span>
-                      <button onClick={() => addToCart(item)} className="w-10 h-10 flex items-center justify-center bg-charcoal hover:bg-gold/20 hover:text-gold rounded-xl text-gray-500 transition-all active:scale-90"><Plus className="w-4.5 h-4.5" /></button>
-                    </div>
-                    <p className="text-white font-black text-base">€{calculateItemPrice(item, ingredients).toFixed(2)}</p>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -1382,8 +1404,13 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
         {/* Total & Checkout */}
         <div className="p-3 sm:p-4 border-t border-surface-light bg-surface-light/10 relative z-10">
 
+          {tableAllergie && (
+            <p className="mb-2 px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/40 text-red-300 text-sm font-bold flex items-center gap-2 break-words">
+              <AlertTriangle size={16} className="shrink-0" /> <span className="min-w-0">Allergie: {tableAllergie}</span>
+            </p>
+          )}
           <div className="flex justify-between items-end mb-1">
-            <span className="text-[10px] font-black text-gray-400 uppercase tracking-[.3em]">Totale</span>
+            <span className="text-[12px] font-black text-gray-400 uppercase tracking-[.3em]">Totale</span>
             {scontoTipo ? (
               <div className="flex flex-col items-end">
                 <span className="text-sm font-black text-gray-500 line-through">€{total.toFixed(2)}</span>
@@ -1398,7 +1425,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
               type="button"
               onClick={openDiscountModal}
               disabled={cart.length === 0}
-              className="text-[10px] font-black uppercase tracking-widest text-gray-500 hover:text-gold disabled:opacity-30 disabled:pointer-events-none transition-all"
+              className="min-h-9 text-[13px] font-bold text-gray-300 hover:text-gold disabled:opacity-30 disabled:pointer-events-none transition-all"
             >
               {scontoTipo ? `Sconto: ${scontoTipo === 'percentuale' ? scontoValore + '%' : '€' + scontoValore.toFixed(2)} · Modifica` : '+ Applica sconto'}
             </button>
@@ -1412,7 +1439,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
               <div className="flex flex-col gap-1.5 sm:gap-2">
                 {/* Ristampe: azioni secondarie, con conferma */}
                 <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-bold text-gray-500 mr-1">Ristampa</span>
+                  <span className="text-[12px] font-bold text-gray-500 mr-1">Ristampa</span>
                   {(['tutto', 'cucina', 'sala'] as const).map(kind => (
                     <button
                       key={kind}
@@ -1486,7 +1513,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
             <div className="flex justify-between items-center mb-6">
               <div>
                 <h2 className="text-4xl font-black italic uppercase text-white tracking-tighter">Divisione <span className="text-gold">Conto</span></h2>
-                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mt-1">Seleziona come dividere il totale di €{total.toFixed(2)}</p>
+                <p className="text-[12px] font-black text-gray-500 uppercase tracking-widest mt-1">Seleziona come dividere il totale di €{total.toFixed(2)}</p>
               </div>
               <button onClick={() => setIsSplitModalOpen(false)} className="p-4 bg-charcoal rounded-2xl text-gray-500 hover:text-white border border-surface-light"><X size={24} /></button>
             </div>
@@ -1499,7 +1526,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
                 <div className="w-12 h-12 rounded-2xl bg-surface flex items-center justify-center text-xl font-black italic">1/2</div>
                 <div className="text-center">
                   <div className="text-xs font-black uppercase tracking-widest">In due</div>
-                  <div className="text-[10px] opacity-60 mt-1">€{(discountedTotal / 2).toFixed(2)} a testa</div>
+                  <div className="text-[12px] opacity-60 mt-1">€{(discountedTotal / 2).toFixed(2)} a testa</div>
                 </div>
               </button>
 
@@ -1510,7 +1537,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
                 <Users size={32} />
                 <div className="text-center">
                   <div className="text-xs font-black uppercase tracking-widest">Per Coperti</div>
-                  <div className="text-[10px] opacity-60 mt-1">Diviso {tableClienti || 1} persone</div>
+                  <div className="text-[12px] opacity-60 mt-1">Diviso {tableClienti || 1} persone</div>
                 </div>
               </button>
 
@@ -1519,7 +1546,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
                   <button onClick={() => setSplitType('CUSTOM')} className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black ${splitType === 'CUSTOM' ? 'bg-gold text-black' : 'bg-surface'}`}>N</button>
                   <div>
                     <div className="text-xs font-black uppercase tracking-widest">Dividi per numero...</div>
-                    {splitType === 'CUSTOM' && <div className="text-[10px] opacity-60 mt-1">€{(discountedTotal / customSplitCount).toFixed(2)} a testa</div>}
+                    {splitType === 'CUSTOM' && <div className="text-[12px] opacity-60 mt-1">€{(discountedTotal / customSplitCount).toFixed(2)} a testa</div>}
                   </div>
                 </div>
                 {splitType === 'CUSTOM' && (
@@ -1540,7 +1567,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
               <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${splitType === 'ITEMS' ? 'bg-gold text-black' : 'bg-surface'}`}><Receipt size={22} /></div>
               <div>
                 <div className="text-xs font-black uppercase tracking-widest">Per piatto</div>
-                <div className="text-[11px] opacity-70 mt-1">Ognuno paga quello che ha preso, il resto rimane sul tavolo</div>
+                <div className="text-[12px] opacity-70 mt-1">Ognuno paga quello che ha preso, il resto rimane sul tavolo</div>
               </div>
             </button>
 
@@ -1608,12 +1635,12 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
               <Calculator size={32} className="text-gold" />
             </div>
             <h2 className="text-3xl font-black italic uppercase text-white tracking-tighter mb-2">Conto Diviso</h2>
-            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-8">
+            <p className="text-[12px] font-black text-gray-500 uppercase tracking-widest mb-8">
               {splitResult.parts} quote da €{discountedTotal.toFixed(2)}
             </p>
 
             <div className="bg-charcoal border border-surface-light rounded-3xl p-6 mb-8">
-              <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2">Importo per quota</p>
+              <p className="text-[12px] font-black text-gray-500 uppercase tracking-widest mb-2">Importo per quota</p>
               <p className="text-5xl font-black italic text-gold">€{splitResult.eachAmount.toFixed(2)}</p>
               <p className="text-xs text-gray-500 mt-2">× {splitResult.parts} persone</p>
             </div>

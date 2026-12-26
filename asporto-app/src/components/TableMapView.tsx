@@ -3,13 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { supabase, IS_DEMO_MODE } from '../lib/supabase';
 import type { Tavolo, Reservation } from '../types/entities';
 import { MOCK_TABLES } from '../lib/MockData';
-import { Map as MapIcon, List, Edit2, Users, Save, X, Plus, Trash2, ShoppingCart, LayoutDashboard, BookOpen, Minus, MapPin, CheckCircle2, Clock, Lock, Unlock } from 'lucide-react';
+import { Map as MapIcon, List, Edit2, Users, Save, X, Plus, Trash2, ShoppingCart, LayoutDashboard, BookOpen, Minus, MapPin, CheckCircle2, Lock, Unlock, AlertTriangle, ArrowRightLeft } from 'lucide-react';
 import { useConfirm } from './ConfirmModal';
 import { usePrompt } from './PromptModal';
 import { useToast } from './Toast';
 import { toLocalISODate } from '../lib/dateUtils';
 
 import { SALE } from '../lib/salas';
+import { STATO_TAVOLO, statoTavolo, minutiDa, durataBreve, nomeCorto, type StatoTavolo } from '../lib/tableStatus';
 import { syncManager } from '../lib/OfflineSync';
 import { confirmedFor, pickReservation, desiredTableState, syncTableReservationStatus } from '../lib/tableReservations';
 
@@ -23,6 +24,8 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
   const [editingTable, setEditingTable] = useState<Tavolo | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragLocked, setDragLocked] = useState(true);
+  /** "Sposta conto": in attesa che si tocchi il tavolo di partenza */
+  const [pickTransfer, setPickTransfer] = useState(false);
   const [quickCoversModal, setQuickCoversModal] = useState<Tavolo | null>(null);
   const [isReservationsOpen, setIsReservationsOpen] = useState(false);
   const [transferTable, setTransferTable] = useState<Tavolo | null>(null);
@@ -132,21 +135,20 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
      }
      if (!supabase) return;
      
-     const { data: order } = await supabase
+     // Tutte le comande aperte del tavolo; se non ce ne sono (appena aperto) si spostano solo i coperti
+     const { error } = await supabase
        .from('ordini')
-       .select('*')
+       .update({ nome_cliente: to.nome })
        .eq('nome_cliente', from.nome)
-       .eq('status', 'IN_ATTESA')
-       .order('created_at', { ascending: false })
-       .limit(1)
-       .maybeSingle();
-     if (order) {
-       await supabase.from('ordini').update({ nome_cliente: to.nome }).eq('id', order.id);
-       await updateTable(from.id, { status: 'LIBERO', clienti: 0 });
-       await updateTable(to.id, { status: 'OCCUPATO', clienti: from.clienti });
-       setTransferTable(null);
-       addToast({ type: 'success', title: 'Trasferito', message: `Ordine spostato da ${from.nome} a ${to.nome}` });
+       .eq('status', 'IN_ATTESA');
+     if (error) {
+       addToast({ type: 'error', title: 'Spostamento non riuscito', message: 'Controlla la connessione e riprova' });
+       return;
      }
+     await updateTable(to.id, { status: 'OCCUPATO', clienti: from.clienti, ...(from.allergie ? { allergie: from.allergie } : {}) });
+     await updateTable(from.id, { status: 'LIBERO', clienti: 0 });
+     setTransferTable(null);
+     addToast({ type: 'success', title: 'Trasferito', message: `Conto spostato da ${from.nome} a ${to.nome}` });
    }
 
   const deleteTable = async (id: string) => {
@@ -313,15 +315,6 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
     (e.target as HTMLElement).releasePointerCapture(e.pointerId);
   };
 
-  const salaColor = (sala: string) => {
-    switch (sala.toUpperCase()) {
-      case 'VERDE': return 'bg-emerald-600';
-      case 'ROTONDA': return 'bg-amber-700';
-      case 'TERRAZZA': return 'bg-gray-950';
-      default: return 'bg-gray-500';
-    }
-  };
-
   const filteredTavoli = tavoli.filter(t => {
     const sala = (t.sala || 'Principale').toUpperCase();
     const active = activeSala.toUpperCase();
@@ -336,7 +329,7 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
   );
 
   return (
-    <div className="h-dvh min-h-0 flex flex-col bg-charcoal text-white overflow-hidden p-3 sm:p-5 lg:p-8">
+    <div className="h-dvh min-h-0 flex flex-col bg-charcoal text-white overflow-hidden p-3 sm:p-5">
 
       {/* View Header & Toggles */}
       <header className="flex flex-col gap-3 lg:flex-row lg:justify-between lg:items-start shrink-0 mb-2 sm:mb-3 lg:mb-4">
@@ -352,7 +345,7 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
           )}
           <div>
             <h2 className="text-xs lg:text-sm text-gray-400 font-bold tracking-widest uppercase">Gestione Sala</h2>
-            <h1 className="text-2xl lg:text-3xl font-black text-white mt-0.5 lg:mt-1">MAPPA TAVOLI</h1>
+            <h1 className="text-2xl font-black text-white mt-0.5 whitespace-nowrap">Mappa tavoli</h1>
           </div>
         </div>
 
@@ -362,7 +355,7 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
             <button
               key={sala}
               onClick={() => setActiveSala(sala)}
-              className={`px-3 py-1.5 lg:px-4 lg:py-2 rounded-lg lg:rounded-xl font-bold text-xs lg:text-sm transition-all ${activeSala === sala ? 'bg-charcoal text-gold border border-gold/20 shadow-lg' : 'text-gray-500 hover:text-white'}`}
+              className={`min-h-11 px-4 lg:px-3 xl:px-4 rounded-lg lg:rounded-xl font-bold text-sm transition-all ${activeSala === sala ? 'bg-charcoal text-gold border border-gold/20 shadow-lg' : 'text-gray-300 hover:text-white'}`}
             >
               {sala}
             </button>
@@ -372,42 +365,45 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 lg:gap-3 bg-surface p-1 lg:p-1.5 rounded-xl lg:rounded-2xl border border-surface-light shadow-xl lg:shadow-none w-full lg:w-auto justify-center lg:justify-end">
           <button
             onClick={() => setViewMode('MAP')}
-            className={`flex items-center gap-1.5 px-3 sm:px-4 lg:px-6 py-1.5 lg:py-2 rounded-lg lg:rounded-xl font-bold text-xs lg:text-sm transition-all ${viewMode === 'MAP' ? 'bg-gold text-black' : 'text-gray-400 hover:text-white'}`}
+            aria-label="Vista mappa"
+            className={`flex items-center gap-1.5 min-h-11 px-4 rounded-lg lg:rounded-xl font-bold text-xs lg:text-sm transition-all ${viewMode === 'MAP' ? 'bg-gold text-black' : 'text-gray-400 hover:text-white'}`}
           >
-            <MapIcon className="w-4 h-4 lg:w-4.5 lg:h-4.5" /> <span className="hidden lg:inline">MAPPA</span>
+            <MapIcon className="w-4 h-4 lg:w-4.5 lg:h-4.5" /> <span className="hidden sm:inline lg:hidden xl:inline">Mappa</span>
           </button>
           <button
             onClick={() => setViewMode('LIST')}
-            className={`flex items-center gap-1.5 px-3 sm:px-4 lg:px-6 py-1.5 lg:py-2 rounded-lg lg:rounded-xl font-bold text-xs lg:text-sm transition-all ${viewMode === 'LIST' ? 'bg-gold text-black' : 'text-gray-400 hover:text-white'}`}
+            aria-label="Vista lista"
+            className={`flex items-center gap-1.5 min-h-11 px-4 rounded-lg lg:rounded-xl font-bold text-xs lg:text-sm transition-all ${viewMode === 'LIST' ? 'bg-gold text-black' : 'text-gray-400 hover:text-white'}`}
           >
-            <List className="w-4 h-4 lg:w-4.5 lg:h-4.5" /> <span className="hidden lg:inline">LISTA</span>
+            <List className="w-4 h-4 lg:w-4.5 lg:h-4.5" /> <span className="hidden sm:inline lg:hidden xl:inline">Lista</span>
           </button>
           <div className="hidden lg:block w-px h-6 lg:h-8 bg-surface-light mx-1" />
           <button
             onClick={() => setIsReservationsOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 lg:px-4 py-1.5 lg:py-2.5 bg-surface border border-surface-light text-gold rounded-lg lg:rounded-xl font-bold text-xs lg:text-sm transition-all shadow-lg active:scale-95"
+            className="flex items-center gap-1.5 min-h-11 px-3 lg:px-4 bg-surface border border-surface-light text-gold rounded-lg lg:rounded-xl font-bold text-xs lg:text-sm transition-all shadow-lg active:scale-95"
           >
-            <BookOpen className="w-4 h-4 lg:w-4.5 lg:h-4.5" /> <span className="hidden lg:inline">PRENOTAZIONI</span>
+            <BookOpen className="w-4 h-4 lg:w-4.5 lg:h-4.5" /> <span className="hidden sm:inline lg:max-[1100px]:hidden">Prenotazioni</span>
           </button>
           <button
             onClick={addTable}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 lg:px-4 py-1.5 lg:py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg lg:rounded-xl font-bold text-xs lg:text-sm transition-all shadow-lg active:scale-95"
+            className="flex items-center gap-1.5 min-h-11 px-3 lg:px-4 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg lg:rounded-xl font-bold text-xs lg:text-sm transition-all shadow-lg active:scale-95"
           >
-            <Plus className="w-4 h-4 lg:w-4.5 lg:h-4.5" /> <span className="hidden lg:inline">AGGIUNGI</span>
+            <Plus className="w-4 h-4 lg:w-4.5 lg:h-4.5" /> <span className="hidden sm:inline">Aggiungi</span>
           </button>
         </div>
       </header>
 
       {/* Transfer Mode Indicator */}
-      {transferTable && (
-        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-[110] bg-blue-600 text-white px-8 py-4 rounded-3xl shadow-2xl flex items-center gap-6 animate-bounce">
+      {(transferTable || pickTransfer) && (
+        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-[110] bg-blue-600 text-white px-8 py-4 rounded-3xl shadow-2xl flex items-center gap-6">
            <div className="flex flex-col">
-              <span className="text-[10px] font-black uppercase tracking-widest opacity-70">Modalità Spostamento</span>
-              <span className="text-sm font-bold">Seleziona il tavolo di destinazione per {transferTable.nome}</span>
+              <span className="text-[12px] font-black uppercase tracking-widest opacity-70">Modalità Spostamento</span>
+              <span className="text-sm font-bold">{transferTable ? `Tocca il tavolo libero dove spostare ${transferTable.nome}` : 'Tocca il tavolo da spostare'}</span>
            </div>
            <button 
-             onClick={() => setTransferTable(null)}
-             className="bg-white/20 hover:bg-white/30 p-2 rounded-xl transition-all"
+             onClick={() => { setTransferTable(null); setPickTransfer(false); }}
+             aria-label="Annulla spostamento"
+             className="bg-white/20 hover:bg-white/30 w-11 h-11 flex items-center justify-center rounded-xl transition-all"
            >
              <X size={20} />
            </button>
@@ -424,18 +420,21 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
               onPointerMove={handlePointerMove}
               className="relative touch-none shadow-2xl rounded-[16px] sm:rounded-[20px] bg-charcoal/50 w-full max-w-[1600px] aspect-[12/7]"
               style={{ 
-                maxHeight: 'min(calc(100dvh - 8rem), 82vh)',
+                maxHeight: '100%',
                 backgroundImage: 'radial-gradient(#2A2A2A 1.5px, transparent 0)',
                 backgroundSize: '40px 40px',
                 border: '1px solid rgba(207, 160, 85, 0.1)'
               }}
             >
-              {displayTavoli.map(tavolo => (
+              {displayTavoli.map(tavolo => {
+                const mins = minutiDa(tableApertura[tavolo.id], now);
+                const stato = statoTavolo(tavolo, mins);
+                return (
                 <div
                   key={tavolo.id}
                   onPointerDown={(e) => handlePointerDown(tavolo.id, e)}
                   onPointerUp={handlePointerUp}
-                  className={`absolute transition-transform duration-75 select-none ${draggingId === tavolo.id ? 'scale-105 z-50 cursor-grabbing' : 'cursor-grab z-10'}`}
+                  className={`absolute transition-transform duration-75 select-none ${tavolo.shape === 'RECTANGLE' ? 'w-[17.4%] max-w-48 aspect-[2/1]' : 'w-[8.7%] max-w-24 aspect-square'} ${draggingId === tavolo.id ? 'scale-105 z-50 cursor-grabbing' : dragLocked ? 'cursor-pointer z-10' : 'cursor-grab z-10'}`}
                   style={{ 
                     left: `${tavolo.x}%`, 
                     top: `${tavolo.y}%`,
@@ -456,6 +455,15 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
                             handleTransfer(transferTable, tavolo);
                             return;
                           }
+                          if (pickTransfer) {
+                            if (tavolo.status !== 'OCCUPATO') {
+                              addToast({ type: 'info', title: 'Sposta conto', message: `${tavolo.nome} non ha un conto aperto` });
+                              return;
+                            }
+                            setTransferTable(tavolo);
+                            setPickTransfer(false);
+                            return;
+                          }
                           if (tavolo.status === 'OCCUPATO') {
                            if (onSelectTable) onSelectTable(tavolo.id, tavolo.nome, tavolo.status);
                            else navigate(`/pos?tableId=${tavolo.id}&tableName=${encodeURIComponent(tavolo.nome)}`);
@@ -464,79 +472,64 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
                          }
                       }
                     }}
-                    className={`
-                      group
+                    className={`group relative w-full h-full overflow-visible
                       ${tavolo.shape === 'ROUND' ? 'rounded-full' : 'rounded-2xl'}
-                      ${tavolo.shape === 'RECTANGLE' ? 'w-48 h-24' : 'w-24 h-24'}
-                      flex flex-col items-center justify-center p-2 shadow-2xl border-2 transition-all
-                      ${tavolo.status === 'LIBERO' ? 'bg-charcoal border-gray-700 text-gray-400 hover:border-gray-500' : ''}
-                      ${tavolo.status === 'OCCUPATO' ? 'bg-red-500/20 border-red-500 text-red-400' : ''}
-                      ${tavolo.status === 'PRENOTATO' ? 'bg-amber-500/20 border-amber-500 text-amber-400' : ''}
+                      ${STATO_TAVOLO[stato].box}
+                      flex flex-col items-center justify-center px-1 shadow-2xl border-2 transition-all
                       ${transferTable?.id === tavolo.id ? 'ring-4 ring-blue-500 animate-pulse' : ''}
-                      hover:scale-105 active:scale-95
+                      active:scale-95
                     `}
                   >
-                     <div className="text-center">
-                         <div className={`text-2xl font-black italic mb-0.5 ${tavolo.status === 'OCCUPATO' ? 'text-black' : 'text-white'}`}>
-                           {tavolo.nome}
-                         </div>
-                        {tavolo.status === 'OCCUPATO' && (
-                          <div className="flex items-center justify-center gap-1 text-[9px] font-black opacity-60">
-                            <Users size={8} /> {tavolo.clienti}
-                          </div>
-                        )}
-                        {tavolo.status === 'PRENOTATO' && tableReservation(tavolo.id) && (
-                          <div className="text-[9px] font-black text-amber-300 truncate max-w-full px-1">
-                            {tableReservation(tavolo.id)!.ora?.slice(0, 5)} {tableReservation(tavolo.id)!.nome}
-                            {tableReservationCount(tavolo.id) > 1 && ` +${tableReservationCount(tavolo.id) - 1}`}
-                          </div>
-                        )}
+                    <div className={`max-w-full truncate font-black text-white leading-none ${nomeCorto(tavolo.nome).length <= 3 ? 'text-3xl' : 'text-base'}`}>
+                      {nomeCorto(tavolo.nome)}
+                    </div>
+                    {tavolo.status === 'OCCUPATO' && (
+                      <div className={`mt-1 flex items-center gap-1 text-[12px] font-bold leading-none tabular-nums whitespace-nowrap ${STATO_TAVOLO[stato].testo}`}>
+                        <Users size={12} className="max-xl:hidden" /> {tavolo.clienti}{mins !== null && <> · {durataBreve(mins)}</>}
                       </div>
-                      
-                       {/* Pulse Alert for long stay */}
-                      {tavolo.status === 'OCCUPATO' && (
-                        <div className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full animate-ping" />
-                      )}
-                    {tavolo.status === 'OCCUPATO' && tableApertura[tavolo.id] && (
-                      <div className="flex items-center gap-1 mt-1 px-2 py-1 bg-amber-500/20 border border-amber-500/30 rounded-full text-[10px] font-black text-amber-400">
-                        <Clock size={9} />
-                        {(() => {
-                          const diff = now - new Date(tableApertura[tavolo.id]).getTime();
-                          const mins = Math.floor(diff / 60000);
-                          if (mins < 1) return 'ora';
-                          if (mins < 60) return `${mins}min`;
-                          return `${Math.floor(mins / 60)}h ${mins % 60}min`;
-                        })()}
+                    )}
+                    {tavolo.status === 'PRENOTATO' && tableReservation(tavolo.id) && (
+                      <div className="mt-1 max-w-full text-center text-[12px] font-bold leading-tight text-sky-300">
+                        <div>{tableReservation(tavolo.id)!.ora?.slice(0, 5)}{tableReservationCount(tavolo.id) > 1 && ` +${tableReservationCount(tavolo.id) - 1}`}</div>
+                        <div className="truncate portrait:hidden">{tableReservation(tavolo.id)!.nome}</div>
                       </div>
+                    )}
+                    {tavolo.allergie && (
+                      <span title={`Allergie: ${tavolo.allergie}`} className="absolute -top-2 -left-2 w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg">
+                        <AlertTriangle size={13} />
+                      </span>
                     )}
                     {/* Prenotazione badge / button on table card */}
                     {tavolo.status === 'PRENOTATO' || (tavolo.status !== 'OCCUPATO' && tableReservation(tavolo.id)) ? (
                       <button
                         onClick={(e) => { e.stopPropagation(); openReservationModal(tavolo); }}
-                        className="absolute -top-2 -right-2 flex items-center gap-1 px-2 py-1 bg-amber-500 rounded-full text-[9px] font-black text-black shadow-lg hover:scale-110 transition-all active:scale-95 z-20"
+                        aria-label={`Prenotazione ${tavolo.nome}`}
+                        className="absolute -top-3 -right-3 flex items-center w-7 h-7 justify-center bg-sky-400 rounded-full text-black shadow-lg hover:scale-110 transition-all active:scale-95 z-20"
                       >
-                        <BookOpen size={10} /> {tavolo.status === 'PRENOTATO' ? 'P' : ''}
+                        <BookOpen size={14} />
                       </button>
                     ) : tavolo.status === 'LIBERO' && (
                       <button
                         onClick={(e) => { e.stopPropagation(); openReservationModal(tavolo); }}
-                        className="absolute -top-2 -right-2 flex items-center gap-1 px-2 py-1 bg-charcoal border border-amber-500/40 rounded-full text-[9px] font-black text-amber-500 shadow-lg hover:bg-amber-500 hover:text-black transition-all active:scale-95 z-20 opacity-0 group-hover:opacity-100"
+                        aria-label={`Prenotazione ${tavolo.nome}`}
+                        className="absolute -top-2 -right-2 hidden [@media(hover:hover)]:flex items-center w-7 h-7 justify-center bg-charcoal border border-sky-400/40 rounded-full text-sky-300 shadow-lg hover:bg-sky-400 hover:text-black transition-all active:scale-95 z-20 opacity-0 group-hover:opacity-100"
                       >
-                        <BookOpen size={10} /> P
+                        <BookOpen size={14} />
                       </button>
                     )}
-                    <button
-                      onClick={(e) => { e.stopPropagation(); setEditingTable(tavolo); }}
-                      className="absolute -bottom-1 -left-1 w-6 h-6 bg-surface border border-surface-light rounded-full flex items-center justify-center text-gray-400 hover:text-white hover:border-gray-400 shadow-lg transition-all active:scale-90 z-20"
-                      title="Configura tavolo"
-                    >
-                      <Edit2 size={11} />
-                    </button>
-                    {/* Sala indicator bar */}
-                    <div className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-6 h-1 rounded-full mb-1 ${salaColor(tavolo.sala || 'Principale')}`} />
+                    {!dragLocked && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setEditingTable(tavolo); }}
+                        className="absolute -bottom-3 -left-3 w-10 h-10 bg-surface border border-gold/50 rounded-full flex items-center justify-center text-gold shadow-lg active:scale-90 z-20"
+                        aria-label={`Configura ${tavolo.nome}`}
+                      >
+                        <Edit2 size={16} />
+                      </button>
+                    )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         ) : (
@@ -545,7 +538,7 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
               {displayTavoli.map(tavolo => (
                 <div key={tavolo.id} className="bg-surface border border-surface-light p-6 rounded-3xl flex items-center justify-between hover:border-gold/30 transition-all shadow-xl group">
                   <div className="flex items-center gap-6">
-                    <div className={`w-16 h-16 rounded-2xl flex items-center justify-center text-2xl font-black ${tavolo.status === 'LIBERO' ? 'bg-charcoal text-gray-500 border border-surface-light' : 'bg-gold text-black shadow-lg shadow-gold/20'}`}>
+                    <div className={`w-16 h-16 rounded-2xl flex items-center justify-center text-2xl font-black border-2 text-white ${STATO_TAVOLO[statoTavolo(tavolo, minutiDa(tableApertura[tavolo.id], now))].box}`}>
                       {tavolo.nome.match(/\d+/)?.[0] || 'T'}
                     </div>
                     <div>
@@ -553,8 +546,8 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
                         {tavolo.nome}
                       </h3>
                       <p className="flex items-center gap-2 text-gray-400 font-medium">
-                        <span className={`w-2 h-2 rounded-full ${tavolo.status === 'LIBERO' ? 'bg-gray-500' : 'bg-emerald-500 animate-pulse'}`}></span>
-                        {tavolo.status} • {tavolo.clienti} Clienti
+                        <span className={`w-2 h-2 rounded-full ${STATO_TAVOLO[statoTavolo(tavolo, minutiDa(tableApertura[tavolo.id], now))].pieno}`}></span>
+                        {STATO_TAVOLO[statoTavolo(tavolo, minutiDa(tableApertura[tavolo.id], now))].label}{tavolo.clienti > 0 && ` · ${tavolo.clienti} coperti`}
                       </p>
                     </div>
                   </div>
@@ -576,13 +569,29 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
           </div>
         )}
 
-        <button
-          onClick={() => setDragLocked(!dragLocked)}
-          className={`absolute bottom-3 right-3 z-30 w-9 h-9 rounded-full flex items-center justify-center shadow-lg transition-all active:scale-90 border ${dragLocked ? 'bg-gold text-black border-gold' : 'bg-charcoal text-gray-400 border-surface-light'}`}
-          title={dragLocked ? 'Blocca posizione: attivo — Tocca per spostare i tavoli' : 'Blocca posizione: disattivo — I tavoli si spostano'}
-        >
-          {dragLocked ? <Lock size={14} /> : <Unlock size={14} />}
-        </button>
+        {viewMode === 'MAP' && (
+          <div className="shrink-0 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 border-t border-surface-light">
+            {(Object.keys(STATO_TAVOLO) as StatoTavolo[]).map(k => (
+              <span key={k} className="flex items-center gap-1.5 text-[13px] font-bold text-gray-300">
+                <span className={`w-3 h-3 rounded-full ${STATO_TAVOLO[k].pieno}`} /> {STATO_TAVOLO[k].label}
+              </span>
+            ))}
+            <div className="ml-auto flex gap-2">
+              <button
+                onClick={() => setPickTransfer(true)}
+                className="min-h-11 px-4 rounded-xl bg-charcoal border border-surface-light text-gray-200 text-sm font-bold flex items-center gap-2 active:scale-95"
+              >
+                <ArrowRightLeft size={16} /> Sposta conto
+              </button>
+              <button
+                onClick={() => setDragLocked(!dragLocked)}
+                className={`min-h-11 px-4 rounded-xl border text-sm font-bold flex items-center gap-2 active:scale-95 ${dragLocked ? 'bg-charcoal text-gray-200 border-surface-light' : 'bg-gold text-black border-gold'}`}
+              >
+                {dragLocked ? <><Lock size={16} /> Modifica mappa</> : <><Unlock size={16} /> Fine modifiche</>}
+              </button>
+            </div>
+          </div>
+        )}
 
       </div>
 
@@ -591,7 +600,7 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
         <div className="fixed inset-0 z-[120] flex items-center justify-center p-6 bg-black/90 backdrop-blur-xl animate-in zoom-in duration-200">
           <div className="bg-surface border border-surface-light w-full max-w-sm rounded-[40px] shadow-2xl overflow-hidden p-8 text-center">
             <h2 className="text-2xl font-black italic uppercase text-white mb-2">{quickCoversModal.nome}</h2>
-            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-8">Inserisci numero di coperti</p>
+            <p className="text-[12px] font-black text-gray-500 uppercase tracking-widest mb-8">Inserisci numero di coperti</p>
             
             <div className="flex items-center justify-between bg-charcoal border border-surface-light rounded-3xl p-4 mb-4">
               <button 
@@ -673,7 +682,7 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
               <div className="flex justify-between items-center mb-10">
                 <div>
                   <h2 className="text-3xl font-black italic uppercase tracking-tighter text-white">Configurazione <span className="text-gold">{editingTable.nome}</span></h2>
-                  <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mt-1">Impostazioni Tecniche Layout</p>
+                  <p className="text-[12px] font-black text-gray-500 uppercase tracking-widest mt-1">Impostazioni Tecniche Layout</p>
                 </div>
                 <button onClick={() => setEditingTable(null)} className="p-4 bg-charcoal rounded-2xl text-gray-500 hover:text-white border border-surface-light">
                   <X size={24} />
@@ -696,15 +705,15 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
                   <div className="grid grid-cols-3 gap-3">
                     <button onClick={() => setEditingTable({...editingTable, shape: 'SQUARE'})} className={`p-4 rounded-2xl border ${editingTable.shape === 'SQUARE' ? 'bg-gold/10 border-gold text-gold' : 'bg-charcoal border-surface-light text-gray-500'} transition-all flex flex-col items-center gap-2`}>
                        <div className="w-8 h-8 bg-current opacity-50 rounded-md" />
-                       <span className="text-[10px] font-black">QUADRATO</span>
+                       <span className="text-[12px] font-black">QUADRATO</span>
                     </button>
                     <button onClick={() => setEditingTable({...editingTable, shape: 'ROUND'})} className={`p-4 rounded-2xl border ${editingTable.shape === 'ROUND' ? 'bg-gold/10 border-gold text-gold' : 'bg-charcoal border-surface-light text-gray-500'} transition-all flex flex-col items-center gap-2`}>
                        <div className="w-8 h-8 bg-current opacity-50 rounded-full" />
-                       <span className="text-[10px] font-black">ROTONDO</span>
+                       <span className="text-[12px] font-black">ROTONDO</span>
                     </button>
                     <button onClick={() => setEditingTable({...editingTable, shape: 'RECTANGLE'})} className={`p-4 rounded-2xl border ${editingTable.shape === 'RECTANGLE' ? 'bg-gold/10 border-gold text-gold' : 'bg-charcoal border-surface-light text-gray-500'} transition-all flex flex-col items-center gap-2`}>
                        <div className="w-12 h-6 bg-current opacity-50 rounded-sm" />
-                       <span className="text-[10px] font-black">RETTANGOLO</span>
+                       <span className="text-[12px] font-black">RETTANGOLO</span>
                     </button>
                   </div>
                  </div>
@@ -741,7 +750,7 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
               <div className="flex justify-between items-center mb-6">
                 <div>
                   <h2 className="text-xl md:text-2xl font-black italic uppercase tracking-tighter text-white">{reservationModal.reservation ? 'Modifica' : 'Nuova'} <span className="text-gold">Prenotazione</span></h2>
-                  <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mt-1">
+                  <p className="text-[12px] font-black text-gray-500 uppercase tracking-widest mt-1">
                     {reservationModal.table ? `Tavolo: ${reservationModal.table.nome}` : 'Nessun tavolo assegnato'}
                   </p>
                 </div>
@@ -752,21 +761,21 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
                 <div className="md:col-span-2 space-y-2">
-                  <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Nome Cliente</label>
+                  <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Nome Cliente</label>
                   <input type="text" placeholder="es. Mario Rossi" value={resForm.nome} onChange={e => setResForm({...resForm, nome: e.target.value})} className="w-full bg-charcoal border border-surface-light rounded-xl p-3.5 text-white font-bold outline-none focus:border-gold transition-all" />
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Data</label>
+                  <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Data</label>
                   <input type="date" value={resForm.data} onChange={e => setResForm({...resForm, data: e.target.value})} className="w-full bg-charcoal border border-surface-light rounded-xl p-3.5 text-white font-bold outline-none focus:border-gold transition-all" />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Ora</label>
+                  <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Ora</label>
                   <input type="time" value={resForm.ora} onChange={e => setResForm({...resForm, ora: e.target.value})} className="w-full bg-charcoal border border-surface-light rounded-xl p-3.5 text-white font-bold outline-none focus:border-gold transition-all" />
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Persone</label>
+                  <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Persone</label>
                   <div className="flex items-center justify-between bg-charcoal border border-surface-light rounded-xl p-1.5 px-3">
                     <button onClick={() => setResForm({...resForm, persone: Math.max(1, (resForm.persone || 2) - 1)})} className="w-11 h-11 bg-surface rounded-xl text-gold active:scale-90">-</button>
                     <span className="text-xl font-black text-white">{resForm.persone}</span>
@@ -775,7 +784,7 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Assegna Tavolo (Opzionale)</label>
+                  <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Assegna Tavolo (Opzionale)</label>
                   <select
                     value={resForm.tavolo_id || ''}
                     onChange={e => setResForm({...resForm, tavolo_id: e.target.value || undefined})}
@@ -789,7 +798,7 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
                 </div>
 
                 <div className="md:col-span-2 space-y-2">
-                  <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest ml-1">Note</label>
+                  <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Note</label>
                   <textarea placeholder="Opzionale..." value={resForm.note || ''} onChange={e => setResForm({...resForm, note: e.target.value})} className="w-full bg-charcoal border border-surface-light rounded-xl p-3.5 text-white font-bold outline-none focus:border-gold transition-all h-16" />
                 </div>
               </div>
@@ -815,7 +824,7 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
             <div className="p-10 border-b border-surface-light flex justify-between items-center bg-surface-light/5">
               <div>
                 <h2 className="text-4xl font-black italic uppercase tracking-tighter text-white">Libro <span className="text-gold">Prenotazioni</span></h2>
-                <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em] mt-1">Prenotazioni di oggi</p>
+                <p className="text-[12px] font-black text-gray-500 uppercase tracking-[0.3em] mt-1">Prenotazioni di oggi</p>
               </div>
               <div className="flex items-center gap-3">
                 <button onClick={() => { setIsReservationsOpen(false); openNewReservationModal(); }} className="p-4 bg-gold text-black rounded-3xl hover:brightness-110 transition-all shadow-lg shadow-gold/20">
@@ -842,13 +851,13 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
                       <div key={res.id} className="bg-charcoal border border-surface-light p-6 rounded-[32px] flex items-center justify-between group hover:border-gold/30 transition-all">
                          <div className="flex items-center gap-8">
                             <div className="text-center min-w-[80px]">
-                               <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Orario</p>
+                               <p className="text-[12px] font-black text-gray-500 uppercase tracking-widest">Orario</p>
                                <p className="text-3xl font-black text-white italic">{res.ora}</p>
                             </div>
                             <div className="w-px h-10 bg-surface-light" />
                             <div>
                                <p className="text-2xl font-black text-white">{res.nome}</p>
-                               <p className="text-[10px] font-black text-gold uppercase tracking-widest">
+                               <p className="text-[12px] font-black text-gold uppercase tracking-widest">
                                  {res.persone} Persone
                                  {res.tavolo_id && tavoli.find(t => t.id === res.tavolo_id) && ` • ${tavoli.find(t => t.id === res.tavolo_id)!.nome}`}
                                </p>

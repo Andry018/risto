@@ -130,11 +130,11 @@ export default function PendingPrintsBar() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-black text-white text-base truncate">{job.label || 'Comanda'}</p>
-                    <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mt-0.5 flex items-center gap-1.5">
+                    <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wider mt-0.5 flex items-center gap-1.5">
                       {job.kind === 'sala' ? 'Sala' : 'Cucina'} · <Clock size={11} /> {minutiFa(job.createdAt, now)}
                     </p>
                   </div>
-                  <span className={`shrink-0 px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border ${
+                  <span className={`shrink-0 px-2 py-1 rounded-lg text-[12px] font-black uppercase tracking-wider border ${
                     job.auto ? 'border-amber-500/50 text-amber-300 bg-amber-500/10' : 'border-red-500/50 text-red-300 bg-red-500/10'
                   }`}>
                     {job.auto ? 'Riprova da sola' : 'Da ristampare'}

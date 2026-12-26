@@ -18,7 +18,7 @@ export default function PaymentChoiceModal({ open, total, onClose, onCash, onCar
         {/* Header */}
         <div className="flex items-center justify-between px-8 pt-8 pb-6">
           <div>
-            <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em]">Chiudi conto</p>
+            <p className="text-[12px] font-black text-gray-500 uppercase tracking-[0.3em]">Chiudi conto</p>
             <h2 className="text-2xl font-black italic uppercase text-white tracking-tighter">
               Metodo di <span className="text-gold">Pagamento</span>
             </h2>
@@ -30,7 +30,7 @@ export default function PaymentChoiceModal({ open, total, onClose, onCash, onCar
 
         {/* Totale */}
         <div className="mx-8 mb-6 bg-charcoal rounded-3xl px-5 py-4 flex items-center justify-between">
-          <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.3em]">Totale</p>
+          <p className="text-[12px] font-black text-gray-500 uppercase tracking-[0.3em]">Totale</p>
           <p className="text-3xl font-black italic text-gold">€{total.toFixed(2)}</p>
         </div>
 
