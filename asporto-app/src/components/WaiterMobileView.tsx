@@ -13,6 +13,7 @@ import { printKitchenViaAgent, printSalaViaAgent, printPreContoViaAgent, printEr
 import { getPrintAgentUrl, getPrinterIp, getPrinterPort } from '../lib/printConfig';
 import { syncManager } from '../lib/OfflineSync';
 import { calculateItemPrice, roundCents } from '../lib/priceUtils';
+import { giaPagato } from '../lib/conto';
 import { applySconto, scontoFromOrder, scontoLabel, NESSUNO_SCONTO, type Sconto } from '../lib/sconto';
 import { getItemKey, qtyByKey, computePending } from '../lib/orderPending';
 import ProductCustomizationModal from './ProductCustomizationModal';
@@ -91,6 +92,8 @@ export default function WaiterMobileView() {
   const allergieFocusRef = useRef(false);
   /** Sconto messo dalla cassa sull'ordine: qui non si modifica, ma va rispettato nei totali */
   const [sconto, setSconto] = useState<Sconto>(NESSUNO_SCONTO);
+  /** Parti di conto già pagate in cassa (conto diviso) */
+  const [pagato, setPagato] = useState(0);
   const [pullRefreshDistance, setPullRefreshDistance] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const pullStartY = useRef(0);
@@ -205,7 +208,7 @@ export default function WaiterMobileView() {
           const ing = ingredients.find(i => i.nome.toLowerCase() === rName.toLowerCase());
           return s + (ing?.prezzo_rimozione || 0);
         }, 0)),
-        { discount: roundCents(fullTotal - total), discountLabel: scontoLabel(sconto) },
+        { discount: roundCents(fullTotal - total), discountLabel: scontoLabel(sconto), paid: pagato },
       );
       toast.addToast({ type: 'success', title: 'Pre-conto stampato', message: 'Conto non fiscale inviato alla stampante.', duration: 2500 });
     } catch (error) {
@@ -284,6 +287,7 @@ export default function WaiterMobileView() {
       }
       setSavedQtys(qtyByKey(mappedCart));
       setSconto(scontoFromOrder(data));
+      setPagato(giaPagato(data));
       if (opts.keepCart) return true;
       setCart(mappedCart);
       setActiveTab('RIEPILOGO');
@@ -297,6 +301,7 @@ export default function WaiterMobileView() {
       setActiveOrderId(null);
       setSavedQtys(new Map());
       setSconto(NESSUNO_SCONTO);
+      setPagato(0);
       if (opts.keepCart) return false;
       setCart([]);
       setActiveTab('MENU');
@@ -553,6 +558,7 @@ export default function WaiterMobileView() {
     setAllergieNote(table.status === 'LIBERO' ? '' : table.allergie || '');
     allergieFocusRef.current = false;
     setSconto(NESSUNO_SCONTO);
+    setPagato(0);
     const draft = tableDrafts[table.id];
 
     // Restore draft for any table status
@@ -1216,6 +1222,7 @@ export default function WaiterMobileView() {
                   <div>
                     <p className="text-xs font-bold text-gray-400">Totale tavolo</p>
                     <p className="text-4xl font-black text-gold tabular-nums tracking-tight">€{total.toFixed(2)}</p>
+                    {pagato > 0 && <p className="text-xs font-bold text-emerald-400">Già pagati €{pagato.toFixed(2)}, restano €{Math.max(0, total - pagato).toFixed(2)}</p>}
                     {sconto.tipo && <p className="text-xs font-bold text-emerald-400">Sconto {scontoLabel(sconto)} · pieno €{fullTotal.toFixed(2)}</p>}
                   </div>
                   <div className="flex items-center gap-1">

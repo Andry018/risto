@@ -175,6 +175,7 @@ export default function TakeawayTabletView() {
         orario_ritiro: pickupTime,
         totale: total,
         status: 'IN_ATTESA',
+        tipo: 'asporto',
         carrello: cart.map(i => {
           const extras = i.addedIngredients.reduce((s, a) => s + a.prezzo, 0);
           const removals = i.removedIngredients.reduce((s, rName) => {

@@ -113,7 +113,13 @@ class OfflineSync {
         // upsert (non insert) sull'id generato client-side: se un retry ripete questo insert
         // dopo un timeout la cui risposta si era persa (ma la insert originale era in realtà
         // andata a buon fine), riscrive la stessa riga invece di crearne una duplicata.
-        const { error } = await withTimeout(supabase.from('ordini').upsert([item.data], { onConflict: 'id' }));
+        let { error } = await withTimeout(supabase.from('ordini').upsert([item.data], { onConflict: 'id' }));
+        // Colonna `tipo` non ancora nel DB (migrazione in ritardo): serve solo a distinguere gli asporti
+        // nell'elenco, l'ordine va salvato lo stesso.
+        if (error?.code === 'PGRST204' && item.data.tipo !== undefined && /'tipo'/.test(error.message)) {
+          delete item.data.tipo;
+          ({ error } = await withTimeout(supabase.from('ordini').upsert([item.data], { onConflict: 'id' })));
+        }
         if (error) console.error('Supabase Sync Error (insert ordine):', error);
         return esitoFrom(error);
       }
@@ -220,6 +226,19 @@ class OfflineSync {
     this.saveQueue();
     this.drainTail = this.drainTail.then(() => this.drainQueue());
     await this.drainTail;
+  }
+
+  /** Dati letti dal server con sopra le scritture ancora in coda: senza rete si vede lo stato vero,
+   *  non quello vecchio (un conto già chiuso non deve ricomparire da pagare). */
+  public overlay(tavoli: Tavolo[], ordini: Order[]): { tavoli: Tavolo[]; ordini: Order[] } {
+    for (const q of this.queue) {
+      const suo = (o: Order) => (q.data.id ? o.id === q.data.id : o.nome_cliente === q.data.nome_cliente);
+      if (q.type === 'TABLE_UPDATE') tavoli = tavoli.map(t => (t.id === q.tableId ? { ...t, ...q.tableUpdates } : t));
+      else if (q.type === 'INSERT') ordini = [...ordini.filter(o => !suo(o)), { created_at: new Date().toISOString(), ...q.data } as Order];
+      else if (q.type === 'UPDATE_ORDER') ordini = ordini.map(o => (suo(o) ? { ...o, ...q.data } : o));
+      else ordini = ordini.filter(o => !suo(o));
+    }
+    return { tavoli, ordini: ordini.filter(o => o.status === 'IN_ATTESA') };
   }
 
   public getPendingCount() {

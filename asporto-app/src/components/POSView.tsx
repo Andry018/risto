@@ -20,6 +20,7 @@ import { syncManager } from '../lib/OfflineSync';
 import { useRearScreen } from '../lib/rearScreen';
 import { calculateItemPrice, roundCents } from '../lib/priceUtils';
 import { getItemKey, qtyByKey, computePending } from '../lib/orderPending';
+import { giaPagato as sommaPagamenti, quotaRomana } from '../lib/conto';
 import { applySconto, sameSconto, scontoFromOrder, scontoLabel, scontoToOrder, NESSUNO_SCONTO, type Sconto } from '../lib/sconto';
 import { applyItemSplit, splitAmount, subtractSaved, type ItemSelection } from '../lib/splitByItems';
 import { useToast } from './Toast';
@@ -46,6 +47,9 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
   const navigate = useNavigate();
   const tableId = propTableId || searchParams.get('tableId');
   const tableName = propTableName || searchParams.get('tableName');
+  /** Aperta dalla Sala per aggiungere piatti: niente riepilogo davanti e, finito, si torna lì */
+  const daSala = searchParams.get('da') === 'sala';
+  const orderId = searchParams.get('orderId');
 
   const [products, setProducts] = useState<Product[]>([]);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
@@ -76,6 +80,11 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
   const sconto: Sconto = { tipo: scontoTipo, valore: scontoValore };
   /** Sconto già salvato sull'ordine: se quello a schermo è diverso ci sono modifiche da salvare. */
   const [savedSconto, setSavedScontoState] = useState<Sconto>(NESSUNO_SCONTO);
+  /** Quanto è già stato pagato di questo conto (diviso dalla Sala) */
+  const [giaPagato, setGiaPagato] = useState(0);
+  /** Alla romana in contanti: quante quote mancano. 0 = pagamento unico */
+  const [quoteContanti, setQuoteContanti] = useState(0);
+  const [incassatoQuote, setIncassatoQuote] = useState(0);
   /** Nota allergie scritta dal cameriere sul tavolo */
   const [tableAllergie, setTableAllergie] = useState('');
   const [discountModalOpen, setDiscountModalOpen] = useState(false);
@@ -135,7 +144,8 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
   function setSavedSconto(s: Sconto) { savedScontoRef.current = s; setSavedScontoState(s); }
 
   /** Imposta lo sconto a schermo come già salvato (caricato da un ordine, o azzerato a fine conto). */
-  function loadSconto(s: Sconto) {
+  function loadSconto(s: Sconto, pagato = 0) {
+    setGiaPagato(pagato);
     setScontotipo(s.tipo);
     setScontoValore(s.valore);
     setSavedSconto(s);
@@ -146,6 +156,8 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
     const { data } = await supabase.from('tavoli').select('allergie, clienti').eq('id', tableId).maybeSingle();
     if (data) { setTableAllergie(data.allergie || ''); setTableClienti(data.clienti || 0); }
   }
+
+  const tornaInSala = () => navigate(tableId ? `/?tavolo=${tableId}` : orderId ? `/?conto=${orderId}` : '/', { replace: true });
 
   async function handleBack() {
     if (cart.length > 0 && hasUnsavedChanges()) {
@@ -158,7 +170,9 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       });
       if (!ok) return;
     }
-    if (onNavigateHome) {
+    if (daSala) {
+      tornaInSala();
+    } else if (onNavigateHome) {
       onNavigateHome();
     } else if (window.history.length > 1) {
       navigate(-1);
@@ -290,8 +304,8 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       }
       setCart(mappedCart);
       setSavedQtys(qtyByKey(mappedCart));
-      loadSconto(scontoFromOrder(order));
-      if (mappedCart.length > 0) setShowBillReview(true);
+      loadSconto(scontoFromOrder(order), sommaPagamenti(order));
+      if (mappedCart.length > 0 && !daSala) setShowBillReview(true);
     } else if (tableId) {
       // Nessun ordine sul server: da un evento realtime (force=false) non sovrascrivere un carrello
       // con piatti non ancora inviati, altrimenti resterebbe solo la riga COPERTO.
@@ -356,6 +370,13 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
   }, [tableId, products.length]);
 
   useEffect(() => { void fetchTableAllergie(); }, [tableId]);
+
+  // Conto senza tavolo (sospeso o asporto) riaperto dalla Sala
+  useEffect(() => {
+    if (!orderId || tableId || products.length === 0 || !supabase) return;
+    void supabase.from('ordini').select('*').eq('id', orderId).eq('status', 'IN_ATTESA').maybeSingle()
+      .then(({ data }) => { if (data) resumeOrder(data as Order); });
+  }, [orderId, tableId, products.length]);
 
   useEffect(() => {
     if (searchParams.get('showHold') === 'true') setBillsSuspendedOpen(true);
@@ -520,6 +541,8 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
   const total = cart.reduce((sum, item) => sum + calculateItemPrice(item, ingredients), 0);
 
   const discountedTotal = applySconto(total, sconto);
+  /** Da incassare adesso: quello che manca, se qualcuno ha già pagato la sua parte */
+  const daIncassare = Math.max(0, roundCents(discountedTotal - giaPagato));
 
   /** Cosa non è ancora stato inviato in cucina (etichette NUOVO e pulsante INVIA). */
   const cartPending = computePending(cart, savedQtys, ingredients);
@@ -619,6 +642,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       setCart([]);
       setTimeout(() => {
         setOrderSuccess(false);
+        if (daSala) navigate('/', { replace: true });
         if (onOrderFinished) onOrderFinished();
       }, 2000);
     } catch (error) {
@@ -779,6 +803,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
         if (failed.length > 0) toast.addToast(comandaNotPrintedToast(failed, reason, 'Conto salvato'));
       }
       
+      if (daSala) { tornaInSala(); return; }
       setOrderSuccess(true);
     } catch (error) {
       console.error('Error updating bill:', error);
@@ -789,7 +814,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
   const handleFreeTable = async () => {
     if (!tableId) return;
     if (!(await requireManagerPin('liberare il tavolo senza vendita'))) return;
-    const ok = await confirm({ title: 'Libera tavolo', message: 'La comanda viene CANCELLATA: non resta nei report né nello storico. Se il conto è stato pagato usa invece Chiudi conto. Continuare?', destructive: true });
+    const ok = await confirm({ title: 'Libera tavolo', message: `${giaPagato > 0 ? `ATTENZIONE: su questo conto sono già stati pagati €${giaPagato.toFixed(2)}, che spariranno dai report. ` : ''}La comanda viene CANCELLATA: non resta nei report né nello storico. Se il conto è stato pagato usa invece Chiudi conto. Continuare?`, destructive: true });
     if (!ok) return;
 
     localUpdateRef.current = true;
@@ -855,7 +880,8 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       };
     });
     setCart(mappedCart);
-    loadSconto(scontoFromOrder(order));
+    setSavedQtys(qtyByKey(mappedCart));
+    loadSconto(scontoFromOrder(order), sommaPagamenti(order));
     setBillsTableOpen(false);
     setBillsDayOpen(false);
     setBillsSuspendedOpen(false);
@@ -927,7 +953,8 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
         message: `Conto per "${name}" salvato nei sospesi.`,
         duration: 3000,
       });
-      if (onOrderFinished) onOrderFinished();
+      if (daSala) navigate('/', { replace: true });
+      else if (onOrderFinished) onOrderFinished();
     } catch (error) {
       console.error('Error suspending bill:', error);
       toast.addToast({ type: 'error', title: 'Errore', message: 'Errore durante il salvataggio in sospeso.' });
@@ -967,13 +994,13 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
     setIsSplitModalOpen(false);
     if (remaining.length === 0) {
       setItemSplitPaying(null);
-      if (method === 'cash') { setCashPaymentAmount(discountedTotal); setCashPaymentOpen(true); }
+      if (method === 'cash') { setQuoteContanti(0); setCashPaymentAmount(discountedTotal); setCashPaymentOpen(true); }
       else openCardPayment();
       return;
     }
     const amount = splitAmount(paid, ingredients, discountRatio);
     setItemSplitPaying({ paid, remaining, amount });
-    if (method === 'cash') { setCashPaymentAmount(amount); setCashPaymentOpen(true); }
+    if (method === 'cash') { setQuoteContanti(0); setCashPaymentAmount(amount); setCashPaymentOpen(true); }
     else { setCardPaymentSplitParts(undefined); setCardPaymentOpen(true); }
   };
 
@@ -1083,7 +1110,12 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
           onDiscount={openDiscountModal}
           onPrintReceipt={() => void handlePrintReceipt()}
           onSend={() => void handleUpdateBill()}
-          onSplit={() => setIsSplitModalOpen(true)}
+          giaPagato={giaPagato}
+          onSplit={() => {
+            // Le quote già pagate sono scritte sull'ordine e le conosce la Sala: qui si incassa solo il saldo
+            if (giaPagato > 0) { toast.addToast({ type: 'info', title: 'Conto già diviso', message: 'Continua la divisione dalla Sala, toccando il tavolo.', duration: 4000 }); return; }
+            setIsSplitModalOpen(true);
+          }}
           onHold={() => void handleHoldBill()}
           onFreeTable={() => void handleFreeTable()}
           onCheckout={() => setPaymentChoiceOpen(true)}
@@ -1404,6 +1436,9 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
         {/* Total & Checkout */}
         <div className="p-3 sm:p-4 border-t border-surface-light bg-surface-light/10 relative z-10">
 
+          {giaPagato > 0 && (
+            <p className="mb-2 flex justify-between text-sm font-bold text-emerald-400"><span>Già pagato €{giaPagato.toFixed(2)}</span><span>Restano €{daIncassare.toFixed(2)}</span></p>
+          )}
           {tableAllergie && (
             <p className="mb-2 px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/40 text-red-300 text-sm font-bold flex items-center gap-2 break-words">
               <AlertTriangle size={16} className="shrink-0" /> <span className="min-w-0">Allergie: {tableAllergie}</span>
@@ -1662,7 +1697,10 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
                 </button>
                 <button
                   onClick={() => {
-                    setCashPaymentAmount(splitResult.eachAmount);
+                    // Una quota alla volta: prima se ne incassava una sola e il conto si chiudeva
+                    setQuoteContanti(splitResult.parts);
+                    setIncassatoQuote(0);
+                    setCashPaymentAmount(quotaRomana(discountedTotal, splitResult.parts));
                     setSplitResult(null);
                     setIsSplitModalOpen(false);
                     setCashPaymentOpen(true);
@@ -1799,21 +1837,33 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       />
       <PaymentChoiceModal
         open={paymentChoiceOpen}
-        total={discountedTotal}
+        total={daIncassare}
         onClose={() => setPaymentChoiceOpen(false)}
-        onCash={() => { setPaymentChoiceOpen(false); setCashPaymentAmount(discountedTotal); setCashPaymentOpen(true); }}
+        onCash={() => { setPaymentChoiceOpen(false); setQuoteContanti(0); setCashPaymentAmount(daIncassare); setCashPaymentOpen(true); }}
         onCard={() => { setPaymentChoiceOpen(false); openCardPayment(); }}
       />
       <CashPaymentModal
+        key={quoteContanti}
         open={cashPaymentOpen}
         total={cashPaymentAmount}
         loading={finishingOrder}
-        onClose={() => { setCashPaymentOpen(false); setItemSplitPaying(null); }}
-        onConfirm={() => { setCashPaymentOpen(false); if (itemSplitPaying) void finishItemSplit(); else void handleFinishOrder(); }}
+        onClose={() => { setCashPaymentOpen(false); setItemSplitPaying(null); setQuoteContanti(0); }}
+        onConfirm={() => {
+          if (quoteContanti > 1) {
+            const incassato = roundCents(incassatoQuote + cashPaymentAmount);
+            const mancano = quoteContanti - 1;
+            setIncassatoQuote(incassato);
+            setQuoteContanti(mancano);
+            setCashPaymentAmount(quotaRomana(roundCents(discountedTotal - incassato), mancano));
+            toast.addToast({ type: 'success', title: `Quota pagata: €${cashPaymentAmount.toFixed(2)}`, message: mancano === 1 ? 'Manca l\'ultima.' : `Ne mancano ${mancano}.`, duration: 3000 });
+            return;
+          }
+          setQuoteContanti(0);
+          setCashPaymentOpen(false); if (itemSplitPaying) void finishItemSplit(); else void handleFinishOrder(); }}
       />
       <CardPaymentModal
         open={cardPaymentOpen}
-        totalAmount={itemSplitPaying ? itemSplitPaying.amount : discountedTotal}
+        totalAmount={itemSplitPaying ? itemSplitPaying.amount : daIncassare}
         splitParts={cardPaymentSplitParts}
         label={tableName || 'POS'}
         fiscalItems={(itemSplitPaying ? itemSplitPaying.paid : cart).map(item => ({

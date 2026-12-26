@@ -6,7 +6,7 @@ Lingua del progetto: **italiano** (UI, commenti, commit).
 ## Struttura
 - `asporto-app/` — app principale: React 19 + TypeScript 5.9 + Vite 5 + Tailwind 4, PWA, Capacitor (Android/iOS)
   - `src/components/` — viste: `POSView.tsx` (cassa), `WaiterMobileView.tsx` (cameriere da telefono),
-    `StaffDashboard.tsx`, `AdminView.tsx` + `admin/*` (KitchenHub, rotta `/kitchen`), `MagazzinoView.tsx`,
+    `sala/SalaView.tsx` (home del tablet: mappa + pannello arrivi/conto), `AdminView.tsx` + `admin/*` (KitchenHub, rotta `/kitchen`), `MagazzinoView.tsx`,
     `ReservationsView.tsx`, `PublicMenuView.tsx` (`/menu`, pubblica)
   - `src/lib/` — logica: `OfflineSync.ts` (syncManager), `staffAuth.ts` (PIN), `dateUtils.ts`, `lanPrint.ts`,
     `ecrAgent.ts`, `appSettings.ts`, `turni.ts`; test in `src/lib/__tests__/` (Vitest)
@@ -46,6 +46,9 @@ Lingua del progetto: **italiano** (UI, commenti, commit).
   (`skipIfDirty` / `force=false` + `hasUnsavedChanges()`), altrimenti si perdono righe (es. il COPERTO).
 - Il COPERTO è un prodotto (`nome = 'COPERTO'`, categoria `Servizio`) aggiunto al carrello all'apertura del tavolo;
   le righe `Servizio` non vanno in stampa comanda.
+- **Conto diviso**: ogni pagamento si aggiunge a `ordini.pagamenti` (vedi `src/lib/conto.ts`); da incassare è sempre `daPagare(ordine)`, mai
+  `totale`. L'ordine diventa COMPLETATO solo a saldo.
+- **Chiudi Tavolo** (cameriere) registra la vendita; solo **Libera tavolo** (cassa, con PIN) cancella la comanda.
 - IVA di default 10%.
 - `menu-lite.html` deve restare ES5 (niente `const`/arrow/template string/fetch): gira sui browser vecchi del Kindle.
 

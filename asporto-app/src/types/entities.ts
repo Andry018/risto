@@ -57,6 +57,18 @@ export type OrderCarrelloItem = {
   };
 };
 
+/** Un pagamento sul conto aperto (vedi lib/conto): quando la somma copre il totale, l'ordine si chiude. */
+export type Pagamento = {
+  id: string;
+  importo: number;
+  metodo: 'contanti' | 'carta';
+  at: string;
+  /** pezzi pagati, se si divide per piatto. `quota` c'è quando il piatto è diviso tra più persone */
+  righe?: { k: string; unita: number; quota?: number }[];
+  /** alla romana: persone che devono ancora pagare */
+  restanti?: number;
+};
+
 export type Order = {
   id: string;
   created_at: string;
@@ -67,6 +79,8 @@ export type Order = {
   carrello: OrderCarrelloItem[];
   sconto_tipo?: 'percentuale' | 'fisso' | null;
   sconto_valore?: number | null;
+  pagamenti?: Pagamento[];
+  tipo?: 'asporto' | null;
 };
 
 export type Reservation = {

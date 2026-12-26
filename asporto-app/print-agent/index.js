@@ -521,6 +521,13 @@ async function printPreContoJob(job) {
   printer.setTextDoubleWidth();
   printer.bold(true);
   printer.println(`TOTALE: \u20AC${Number(job.total || 0).toFixed(2)}`);
+  const paid = Number(job.paid || 0);
+  if (paid > 0) {
+    printer.setTextNormal();
+    printer.println(`Gia' pagato: -\u20AC${paid.toFixed(2)}`);
+    printer.setTextDoubleWidth();
+    printer.println(`DA PAGARE: \u20AC${Math.max(0, Number(job.total || 0) - paid).toFixed(2)}`);
+  }
   printer.bold(false);
   printer.setTextNormal();
 

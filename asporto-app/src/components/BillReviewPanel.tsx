@@ -9,6 +9,7 @@ interface Props {
   tableName: string | null;
   covers: number;
   allergie?: string;
+  giaPagato?: number;
   total: number;
   discountedTotal: number;
   scontoTipo: 'percentuale' | 'fisso' | null;
@@ -35,11 +36,11 @@ const euro = (n: number) => `€${n.toFixed(2)}`;
  * Si apre entrando in un tavolo che ha già una comanda, o dal pulsante "Riepilogo" dello scontrino.
  */
 export default function BillReviewPanel({
-  cart, ingredients, tableName, covers, allergie, total, discountedTotal, scontoTipo, scontoValore, pending,
+  cart, ingredients, tableName, covers, allergie, giaPagato = 0, total, discountedTotal, scontoTipo, scontoValore, pending,
   isTable, busy, printBusy, portate,
   onClose, onDiscount, onPrintReceipt, onSend, onSplit, onHold, onFreeTable, onCheckout,
 }: Props) {
-  const toPay = scontoTipo ? discountedTotal : total;
+  const toPay = Math.max(0, (scontoTipo ? discountedTotal : total) - giaPagato);
   const pieces = cart.filter(i => i.categoria !== 'Servizio').reduce((s, i) => s + i.quantity, 0);
   // persone rimaste sul conto: i coperti ancora da pagare (dopo un pagamento per piatto possono essere meno)
   const copertiSulConto = cart.filter(i => /coperto/i.test(i.nome)).reduce((s, i) => s + i.quantity, 0);
@@ -150,7 +151,7 @@ export default function BillReviewPanel({
               </button>
             </div>
             <div className="text-right">
-              <p className="text-xs font-bold text-gray-400">Totale</p>
+              <p className="text-xs font-bold text-gray-400">{giaPagato > 0 ? `Già pagati ${euro(giaPagato)}, restano` : 'Totale'}</p>
               <p className="text-5xl font-black text-gold tabular-nums tracking-tight leading-none">{euro(toPay)}</p>
             </div>
           </footer>

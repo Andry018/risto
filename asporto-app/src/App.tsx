@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { Suspense, lazy } from 'react';
 import WaiterMobileView from './components/WaiterMobileView';
-import StaffDashboard from './components/StaffDashboard';
+import SalaView from './components/sala/SalaView';
 import TableMapView from './components/TableMapView';
 import POSView from './components/POSView';
 import TakeawayTabletView from './components/TakeawayTabletView';
@@ -39,7 +39,7 @@ const WhatsAppView = lazy(() => import('./components/WhatsAppView'));
 initTheme();
 
 function RootRoute() {
-  return isTablet() ? <StaffDashboard /> : <WaiterMobileView />;
+  return isTablet() ? <SalaView /> : <WaiterMobileView />;
 }
 
 function LoadingFallback() {
