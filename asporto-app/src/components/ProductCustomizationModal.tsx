@@ -19,12 +19,15 @@ interface Props {
   ingredients: Ingredient[];
   products?: Product[];
   variant?: 'desktop' | 'mobile';
+  /** Il piatto è già sul conto: si salva invece di aggiungere, e si può togliere (solo mobile) */
+  inCarrello?: boolean;
+  onRemove?: () => void;
   onClose: () => void;
   onSave: (item: CustomizedItem) => void;
   onDuettoSave?: (item: CustomizedItem, pairedId: string, pairedName: string) => void;
 }
 
-export default function ProductCustomizationModal({ isOpen, editingItem, ingredients, products, variant = 'desktop', onClose, onSave, onDuettoSave }: Props) {
+export default function ProductCustomizationModal({ isOpen, editingItem, ingredients, products, variant = 'desktop', inCarrello = false, onRemove, onClose, onSave, onDuettoSave }: Props) {
   const [localItem, setLocalItem] = useState<CustomizedItem | null>(null);
   const [ingSearch, setIngSearch] = useState('');
   const [duettoActive, setDuettoActive] = useState(false);
@@ -69,7 +72,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
 
   const portataSection = (
     <section>
-      <h3 className="text-[12px] font-black text-gray-500 tracking-widest uppercase mb-3">Portata</h3>
+      <h3 className="text-[12px] font-black text-gray-300 tracking-widest uppercase mb-3">Portata</h3>
       <div className="flex flex-wrap gap-2">
         {PORTATA_OPTIONS.map(p => {
           const isActive = localItem.portata === p.value;
@@ -80,7 +83,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
               className={`px-3 min-h-11 rounded-xl text-[12px] font-black uppercase border transition-all ${
                 isActive
                   ? `${p.color} border-current shadow-lg`
-                  : 'bg-charcoal border-surface-light text-gray-500 hover:text-white'
+                  : 'bg-charcoal border-surface-light text-gray-300 hover:text-white'
               }`}
             >
               {p.label}
@@ -93,7 +96,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
 
   const removalsSection = (
     <section>
-      <h3 className="text-[12px] font-black text-gray-500 tracking-widest uppercase mb-4 flex items-center gap-2">
+      <h3 className="text-[12px] font-black text-gray-300 tracking-widest uppercase mb-4 flex items-center gap-2">
         <Minus size={14} className="text-red-500" /> {variant === 'mobile' ? 'RIMOZIONI' : 'Togli ingredienti'}
       </h3>
       <div className="flex flex-wrap gap-2">
@@ -107,7 +110,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
                 if (isRemoved) setLocalItem({ ...localItem, removedIngredients: localItem.removedIngredients.filter(r => r !== ing) });
                 else setLocalItem({ ...localItem, removedIngredients: [...localItem.removedIngredients, ing] });
               }}
-              className={`px-4 py-2.5 rounded-xl font-bold text-[12px] border transition-all ${isRemoved ? 'bg-red-500 border-red-500 text-white shadow-lg shadow-red-500/20' : 'bg-charcoal border-surface-light text-gray-400 hover:border-surface-light-hover'}`}
+              className={`px-4 py-2.5 rounded-xl font-bold text-sm border transition-all ${isRemoved ? 'bg-red-500 border-red-500 text-white shadow-lg shadow-red-500/20' : 'bg-charcoal border-surface-light text-gray-400 hover:border-surface-light-hover'}`}
             >
               {isRemoved ? `NO ${ing.toUpperCase()} -€${removalPrice.toFixed(2)}` : ing.toUpperCase()}
             </button>
@@ -189,11 +192,11 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
     emerald: 'bg-emerald-500 border-emerald-500 text-black shadow-lg shadow-emerald-500/20',
     rose: 'bg-rose-500 border-rose-500 text-white shadow-lg shadow-rose-500/20',
   };
-  const styleInactive = 'bg-charcoal border-surface-light text-gray-500 hover:text-white';
+  const styleInactive = 'bg-charcoal border-surface-light text-gray-300 hover:text-white';
 
   const variantSection = (sectionName: string, variants: ProductVariant[]) => (
     <section key={sectionName}>
-      <h3 className="text-[12px] font-black text-gray-500 tracking-widest uppercase mb-4 flex items-center gap-2">
+      <h3 className="text-[12px] font-black text-gray-300 tracking-widest uppercase mb-4 flex items-center gap-2">
         <AlertCircle size={14} className="text-gold" /> {sectionName}
       </h3>
       <div className="flex flex-wrap gap-2">
@@ -210,7 +213,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
                 if (sectionName === 'COTTURA') setCottura(v.label);
                 else toggleVariant(v.label, v.price);
               }}
-              className={`px-4 py-2 rounded-xl text-[12px] font-black uppercase border transition-all ${isActive ? activeStyle : styleInactive}`}
+              className={`px-4 py-2.5 rounded-xl text-sm font-black uppercase border transition-all ${isActive ? activeStyle : styleInactive}`}
             >
               {v.label}{isPizza && isGlutenFreeRow(v.label) ? ` · base €${v.price.toFixed(2)}` : v.price > 0 ? ` +€${v.price.toFixed(2)}` : ''}
             </button>
@@ -229,12 +232,12 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
         <section>
           <div className="pt-4 border-t border-surface-light">
             <div className="flex items-center justify-between mb-3">
-              <h4 className="text-[12px] font-black text-gray-500 tracking-widest uppercase flex items-center gap-2">
+              <h4 className="text-[12px] font-black text-gray-300 tracking-widest uppercase flex items-center gap-2">
                 <Split size={14} className="text-gold" /> DUETTO
               </h4>
               <button
                 onClick={() => { setDuettoActive(!duettoActive); if (!duettoActive) { setDuettoPairId(''); setDuettoPairName(''); setDuettoSearch(''); } }}
-                className={`px-4 py-2 rounded-xl text-[12px] font-black uppercase border transition-all ${duettoActive ? 'bg-gold border-gold text-black shadow-lg shadow-gold/20' : 'bg-charcoal border-surface-light text-gray-500 hover:text-white'}`}
+                className={`px-4 py-2.5 rounded-xl text-sm font-black uppercase border transition-all ${duettoActive ? 'bg-gold border-gold text-black shadow-lg shadow-gold/20' : 'bg-charcoal border-surface-light text-gray-300 hover:text-white'}`}
               >
                 {duettoActive ? 'DUETTO ✓' : 'DUETTO'}
               </button>
@@ -250,7 +253,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
                     className="w-full bg-charcoal border border-surface-light rounded-xl py-2.5 pl-4 pr-10 text-sm font-bold text-white outline-none focus:border-gold transition-all"
                   />
                   {duettoPairId && (
-                    <button onClick={() => { setDuettoPairId(''); setDuettoPairName(''); }} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white">
+                    <button onClick={() => { setDuettoPairId(''); setDuettoPairName(''); }} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-300 hover:text-white">
                       <X size={14} />
                     </button>
                   )}
@@ -258,7 +261,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
                 {duettoPairId ? (
                   <div className="bg-gold/10 border border-gold/30 rounded-xl px-4 py-3 flex items-center gap-3">
                     <span className="text-sm font-black text-gold">{duettoPairName}</span>
-                    <span className="text-[12px] text-gray-500">✓ selezionata</span>
+                    <span className="text-[12px] text-gray-300">✓ selezionata</span>
                   </div>
                 ) : (
                   <div className="max-h-32 overflow-y-auto space-y-1 custom-scrollbar">
@@ -288,7 +291,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
 
   const notesSection = (
     <section>
-      <h3 className="text-[12px] font-black text-gray-500 tracking-widest uppercase mb-4">NOTE SPECIALI</h3>
+      <h3 className="text-[12px] font-black text-gray-300 tracking-widest uppercase mb-4">NOTE SPECIALI</h3>
       <textarea
         rows={2}
         placeholder={variant === 'mobile' ? 'Esempio: Ben cotta, senza sale...' : 'Altre note...'}
@@ -302,7 +305,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
   const additionsSection = (
     <section>
       <div className="flex justify-between items-center mb-4">
-        <h3 className="text-[12px] font-black text-gray-500 tracking-widest uppercase flex items-center gap-2">
+        <h3 className="text-[12px] font-black text-gray-300 tracking-widest uppercase flex items-center gap-2">
           <Plus size={14} className="text-emerald-500" /> AGGIUNTE
         </h3>
         <div className="relative w-48 sm:w-64">
@@ -317,7 +320,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
           {ingSearch && (
             <button
               onClick={() => setIngSearch('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white transition-colors p-0.5"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-300 hover:text-white transition-colors p-0.5"
             >
               <X size={14} />
             </button>
@@ -344,7 +347,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
                       setLocalItem({ ...localItem, addedIngredients: [...localItem.addedIngredients, { nome: ing.nome, prezzo: ing.prezzo ?? 0 }] });
                     }
                   }}
-                  className={`w-full p-3 rounded-xl font-bold text-[12px] border transition-all text-left flex flex-col gap-0.5 ${isAdded ? (variant === 'mobile' ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400' : 'bg-emerald-500 border-emerald-500 text-black shadow-lg shadow-emerald-500/20') : 'bg-charcoal border-surface-light text-gray-500 hover:border-surface-light-hover'}`}
+                  className={`w-full p-3 rounded-xl font-bold text-sm border transition-all text-left flex flex-col gap-0.5 ${isAdded ? (variant === 'mobile' ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400' : 'bg-emerald-500 border-emerald-500 text-black shadow-lg shadow-emerald-500/20') : 'bg-charcoal border-surface-light text-gray-300 hover:border-surface-light-hover'}`}
                 >
                   <span className={isAdded && variant === 'desktop' ? 'text-black' : 'text-white'}>{ing.nome.toUpperCase()}{isStackable && count > 1 ? ` ×${count}` : ''}</span>
                   <span className={isAdded && variant === 'desktop' ? 'text-black/60 font-black' : 'text-emerald-500 font-black'}>+ €{((ing.prezzo ?? 0) * (isStackable ? count : 1)).toFixed(2)}</span>
@@ -374,7 +377,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
   const footerSection = (
     <>
       <div className="flex items-center gap-6 bg-charcoal p-3 sm:p-4 rounded-3xl border border-surface-light">
-        <span className="hidden sm:inline text-[12px] font-black uppercase text-gray-500 tracking-widest">Quantità</span>
+        <span className="hidden sm:inline text-[12px] font-black uppercase text-gray-300 tracking-widest">Quantità</span>
         <div className="flex items-center gap-4">
           <button onClick={() => setLocalItem({ ...localItem, quantity: Math.max(1, localItem.quantity - 1) })} className="p-2 bg-surface rounded-xl text-gold border border-surface-light active:scale-90"><Minus size={18} /></button>
           <span className="text-2xl sm:text-3xl font-black italic w-8 text-center">{localItem.quantity}</span>
@@ -383,7 +386,7 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
       </div>
       <div className="flex items-center gap-4 sm:gap-6">
         <div className="text-right">
-          <p className="text-[12px] font-black text-gray-500 uppercase">Totale</p>
+          <p className="text-[12px] font-black text-gray-300 uppercase">Totale</p>
           <p className="text-2xl sm:text-4xl font-black italic text-white">€{calculateItemPrice(pricedItem, ingredients).toFixed(2)}</p>
         </div>
         <button
@@ -397,35 +400,33 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
   );
 
   if (variant === 'mobile') {
+    const chiudi = () => { onClose(); setLocalItem(null); setIngSearch(''); };
     return (
-      <div className="fixed inset-0 z-[100] flex items-end bg-black/80 backdrop-blur-sm animate-in fade-in duration-200" onClick={() => { onClose(); setLocalItem(null); setIngSearch(''); }}>
-        <div className="bg-surface w-full max-h-[92vh] rounded-t-[32px] shadow-2xl flex flex-col animate-in slide-in-from-bottom duration-300" onClick={e => e.stopPropagation()}>
-          <div className="p-4 border-b border-surface-light flex justify-between items-center shrink-0">
-            <div>
-              <h2 className="text-xl font-black italic uppercase text-white leading-tight">{localItem.nome}</h2>
-              <p className="text-[12px] font-black text-gold uppercase tracking-[0.2em] mt-0.5">€{localItem.prezzo.toFixed(2)} + extra</p>
+      <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 animate-in fade-in duration-150" onClick={chiudi}>
+        <div role="dialog" aria-label={localItem.nome} className="w-full max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden bg-surface rounded-t-[26px] text-white animate-in slide-in-from-bottom-4 duration-200" onClick={e => e.stopPropagation()}>
+          <div className="shrink-0 px-4 pt-4 pb-3 flex items-center gap-3">
+            <div className="flex-1 min-w-0">
+              <h2 className="text-2xl font-bold leading-tight">{localItem.nome}</h2>
+              <p className="text-[15px] font-medium text-gray-300">€{localItem.prezzo.toFixed(2)} più le aggiunte</p>
             </div>
-            <button onClick={() => { onClose(); setLocalItem(null); setIngSearch(''); }} className="p-2.5 bg-charcoal rounded-full text-gray-500"><X size={18} /></button>
+            <button onClick={chiudi} aria-label="Chiudi" className="w-12 h-12 shrink-0 rounded-2xl bg-surface-light flex items-center justify-center active:scale-90"><X size={22} /></button>
           </div>
-          <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5 custom-scrollbar">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-5">
+            <div className="flex items-center gap-3">
+              <span className="flex-1 text-[17px] font-semibold">Quantità</span>
+              <button onClick={() => setLocalItem({ ...localItem, quantity: Math.max(1, localItem.quantity - 1) })} aria-label="Quantità meno" className="w-14 h-12 rounded-2xl bg-surface-light flex items-center justify-center active:scale-90"><Minus size={22} /></button>
+              <span className="w-9 text-center text-2xl font-bold text-amber-400 tabular-nums">{localItem.quantity}</span>
+              <button onClick={() => setLocalItem({ ...localItem, quantity: localItem.quantity + 1 })} aria-label="Quantità più" className="w-14 h-12 rounded-2xl bg-gold text-black flex items-center justify-center active:scale-90"><Plus size={22} strokeWidth={2.6} /></button>
+            </div>
             {portataSection}
-            {categorySection}
             {hasIngredients && removalsSection}
+            {categorySection}
             {showAdditions && additionsSection}
             {notesSection}
           </div>
-          <div className="p-4 border-t border-surface-light shrink-0">
-            <div className="flex justify-between items-center mb-3">
-              <span className="text-xl font-black text-white italic">€{calculateItemPrice(pricedItem, ingredients).toFixed(2)}</span>
-              <div className="flex items-center gap-3">
-                <button onClick={() => setLocalItem({ ...localItem, quantity: Math.max(1, localItem.quantity - 1) })} className="p-1.5 bg-charcoal rounded-lg text-gold border border-surface-light"><Minus size={14} /></button>
-                <span className="text-lg font-black italic">{localItem.quantity}</span>
-                <button onClick={() => setLocalItem({ ...localItem, quantity: localItem.quantity + 1 })} className="p-1.5 bg-charcoal rounded-lg text-gold border border-surface-light"><Plus size={14} /></button>
-              </div>
-            </div>
-            <button onClick={handleSave} className="w-full bg-emerald-500 text-black py-3.5 rounded-2xl font-black uppercase text-sm">
-              AGGIUNGI ALL'ORDINE
-            </button>
+          <div className="shrink-0 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] flex gap-2.5 bg-black/20">
+            {inCarrello && onRemove && <button onClick={onRemove} className="h-16 px-5 rounded-2xl bg-[#4A1717] text-[#FCA5A5] text-[17px] font-bold active:scale-[0.97]">Togli</button>}
+            <button onClick={handleSave} className="flex-1 h-16 rounded-2xl bg-gold text-black text-[19px] font-bold active:scale-[0.97]">{inCarrello ? 'Salva' : 'Aggiungi'}, €{calculateItemPrice(pricedItem, ingredients).toFixed(2).replace('.', ',')}</button>
           </div>
         </div>
       </div>
@@ -438,14 +439,14 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
         <div className="p-5 border-b border-surface-light flex justify-between items-center bg-surface-light/5 shrink-0">
           <div>
             <h2 className="text-2xl font-black italic uppercase tracking-tighter text-white">Personalizza <span className="text-gold">{localItem.nome}</span></h2>
-            <p className="text-[12px] font-black text-gray-500 uppercase tracking-[0.3em] mt-0.5">Configurazione Ingredienti e Varianti</p>
+            <p className="text-[12px] font-black text-gray-300 uppercase tracking-[0.3em] mt-0.5">Configurazione Ingredienti e Varianti</p>
           </div>
           <div className="flex items-center gap-4">
             <div className="text-right">
-              <p className="text-[12px] font-black text-gray-500 uppercase">Prezzo Piatto</p>
+              <p className="text-[12px] font-black text-gray-300 uppercase">Prezzo Piatto</p>
               <p className="text-xl font-black text-white italic">€{calculateItemPrice(pricedItem, ingredients).toFixed(2)}</p>
             </div>
-            <button onClick={() => { onClose(); setLocalItem(null); setIngSearch(''); }} className="p-3 bg-charcoal rounded-2xl text-gray-500 hover:text-white transition-colors border border-surface-light">
+            <button onClick={() => { onClose(); setLocalItem(null); setIngSearch(''); }} className="p-3 bg-charcoal rounded-2xl text-gray-300 hover:text-white transition-colors border border-surface-light">
               <X size={20} />
             </button>
           </div>

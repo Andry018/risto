@@ -5,7 +5,7 @@ Lingua del progetto: **italiano** (UI, commenti, commit).
 
 ## Struttura
 - `asporto-app/` — app principale: React 19 + TypeScript 5.9 + Vite 5 + Tailwind 4, PWA, Capacitor (Android/iOS)
-  - `src/components/` — viste: `POSView.tsx` (cassa), `WaiterMobileView.tsx` (cameriere da telefono),
+  - `src/components/` — viste: `POSView.tsx` (cassa), `WaiterMobileView.tsx` (cameriere da telefono: stato e scritture; schermate in `cameriere/*`),
     `sala/SalaView.tsx` (home del tablet: mappa + pannello arrivi/conto), `AdminView.tsx` + `admin/*` (KitchenHub, rotta `/kitchen`), `MagazzinoView.tsx`,
     `ReservationsView.tsx`, `PublicMenuView.tsx` (`/menu`, pubblica)
   - `src/lib/` — logica: `OfflineSync.ts` (syncManager), `staffAuth.ts` (PIN), `dateUtils.ts`, `lanPrint.ts`,
@@ -48,7 +48,9 @@ Lingua del progetto: **italiano** (UI, commenti, commit).
   le righe `Servizio` non vanno in stampa comanda.
 - **Conto diviso**: ogni pagamento si aggiunge a `ordini.pagamenti` (vedi `src/lib/conto.ts`); da incassare è sempre `daPagare(ordine)`, mai
   `totale`. L'ordine diventa COMPLETATO solo a saldo.
-- **Chiudi Tavolo** (cameriere) registra la vendita; solo **Libera tavolo** (cassa, con PIN) cancella la comanda.
+- **Chiudi tavolo** registra la vendita; solo **Libera tavolo** (cassa, tablet e telefono, sempre con PIN) cancella la comanda.
+- Il telefono del cameriere **non incassa** (niente tap to pay): contanti, carta e conto diviso solo da cassa e tablet.
+- La comanda esce tutta insieme: le uscite dividono i piatti sul foglio, non sono invii separati.
 - IVA di default 10%.
 - `menu-lite.html` deve restare ES5 (niente `const`/arrow/template string/fetch): gira sui browser vecchi del Kindle.
 

@@ -16,6 +16,39 @@ interface ChangeEntry {
 
 const CHANGELOG: ChangeEntry[] = [
   {
+    version: '2.4.0',
+    date: '2026-12-27',
+    type: 'feature',
+    title: 'Nuovo telefono cameriere e nuova sala sul tablet',
+    description: 'Schermate rifatte, conto diviso per piatto, tutte le azioni del tavolo a portata di mano',
+    details: [
+      'Telefono: si apre subito sulla sala, con conto, coperti, piatti, minuti e allergie di ogni tavolo',
+      'Telefono: in basso Tavoli, Arrivi, WhatsApp e Altro (turno, conti di oggi, cucina, magazzino, report)',
+      'Telefono: presa ordine compatta, categorie su una riga con le pizze per prime, uscite in alto',
+      'Telefono: la matita su ogni piatto apre modifiche, varianti e note; un piatto sul conto si tocca per cambiarlo o toglierlo',
+      'Telefono, menu ⋮ del tavolo: pre-conto, ristampa, sposta, cambia coperti, allergie, conti passati, chiudi, libera (con PIN)',
+      'Telefono: Chiudi tavolo avvisa se resta qualcosa da incassare o ci sono piatti non inviati',
+      'Tablet: la home è la mappa della sala; a destra arrivi, asporti e conti in sospeso, oppure il conto del tavolo toccato',
+      'Tablet: conto diviso per piatto (anche un piatto in più persone) o alla romana, contanti o carta, con quanto resta da pagare',
+      'Prenotazioni: "Arrivato" apre il tavolo già con le persone giuste',
+      'Se la rete manca, tavoli e conti mostrano comunque le ultime modifiche fatte da quel dispositivo',
+    ],
+  },
+  {
+    version: '2.3.0',
+    date: '2026-12-26',
+    type: 'fix',
+    title: 'Tavoli, sconti, allergie e coda offline',
+    description: 'Correzioni ai tavoli e regole chiare tra Chiudi e Libera',
+    details: [
+      'Chiudi tavolo registra sempre la vendita nei report; solo Libera tavolo, con PIN, cancella senza lasciare traccia',
+      'Le allergie restano salvate sul tavolo e le vedono cassa e telefoni',
+      'Lo sconto resta sul conto anche riaprendolo e compare sul pre-conto',
+      'I tavoli diventano rossi dopo 60 minuti, con gli stessi colori ovunque',
+      'Con il server spento le comande si stampano lo stesso e si salvano appena torna',
+    ],
+  },
+  {
     version: '2.2.0',
     date: '2026-10-29',
     type: 'feature',
