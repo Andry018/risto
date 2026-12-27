@@ -20,11 +20,12 @@ const CHANGELOG: ChangeEntry[] = [
     date: '2026-12-27',
     type: 'fix',
     title: 'Turni, etichette rapide e impostazioni',
-    description: 'Tre correzioni in Impostazioni e HACCP',
+    description: 'Correzioni in Impostazioni, HACCP e PIN',
     details: [
       'Turni, tabella Settimana: P e S segnano il giorno toccato, non quello scelto sopra',
       'Etichette rapide: i pulsanti sono gli stessi su tutti i dispositivi e la X per toglierli si vede anche col dito',
       'Impostazioni: tolti "Svuota Database" e "Ripristina Dati Demo"',
+      'PIN del responsabile: si apre la tastiera con i soli numeri',
     ],
   },
   {

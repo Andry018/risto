@@ -155,7 +155,7 @@ export default function StaffPinGuard({ children, requiredRoles }: StaffPinGuard
               <p className="text-center text-white font-bold text-sm mb-4">
                 {users.find(u => u.id === selectedUserId)?.name || 'Operatore'}
               </p>
-              <input type="password" inputMode="numeric" value={pin} onChange={e => { setPin(e.target.value); setError(null); }}
+              <input type="password" inputMode="numeric" pattern="[0-9]*" value={pin} onChange={e => { setPin(e.target.value); setError(null); }}
                 onKeyDown={e => { if (e.key === 'Enter') void submit(); }} placeholder="PIN"
                 className="w-full bg-charcoal border border-surface-light rounded-2xl px-5 py-4 text-center text-2xl font-black tracking-[0.5em] text-white placeholder:text-gray-400 outline-none focus:border-gold mb-4"
               />

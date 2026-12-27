@@ -91,6 +91,8 @@ export function PinProvider({ children }: { children: ReactNode }) {
               </p>
               <input
                 type="password"
+                inputMode="numeric"
+                pattern="[0-9]*"
                 value={pinValue}
                 onChange={e => { setPinValue(e.target.value); setPinError(null); }}
                 onKeyDown={e => { if (e.key === 'Enter') void handleConfirm(); }}
