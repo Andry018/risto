@@ -3,6 +3,7 @@ import { calculateItemPrice } from '../../lib/priceUtils';
 import CardPaymentModal from '../CardPaymentModal';
 import CashPaymentModal from '../CashPaymentModal';
 import PaymentChoiceModal from '../PaymentChoiceModal';
+import { euro } from '../sala/ui';
 import { useToast } from '../Toast';
 import EsitoDivisione from './EsitoDivisione';
 import FinestraDividi from './FinestraDividi';
@@ -14,14 +15,14 @@ export default function FinestrePagamento({ conto, pagamenti: p, ingredients, ta
   conto: Conto; pagamenti: Pagamenti; ingredients: Ingredient[]; tableName: string | null; finishingOrder: boolean;
   onChiudi: (incassato: { importo: number; metodo: Pagamento['metodo'] }) => void; onPagaPiatti: (pay: PagamentoPiatti) => void;
 }) {
-  const { cart, total, discountedTotal, daIncassare, discountRatio, tableClienti } = conto;
+  const { cart, discountedTotal, daIncassare, discountRatio, tableClienti } = conto;
   const { itemSplitPaying, splitResult } = p;
   const toast = useToast();
 
   const contantiPresi = () => {
     const { mancano, importo } = p.incassaQuota();
     if (mancano > 0) {
-      toast.addToast({ type: 'success', title: `Quota pagata: €${importo.toFixed(2)}`, message: mancano === 1 ? 'Manca l\'ultima.' : `Ne mancano ${mancano}.`, duration: 3000 });
+      toast.addToast({ type: 'success', title: `Quota pagata: ${euro(importo)}`, message: mancano === 1 ? 'Manca l\'ultima.' : `Ne mancano ${mancano}.`, duration: 3000 });
       return;
     }
     if (itemSplitPaying) onPagaPiatti(itemSplitPaying);
@@ -40,7 +41,6 @@ export default function FinestrePagamento({ conto, pagamenti: p, ingredients, ta
         <FinestraDividi
           cart={cart}
           ingredients={ingredients}
-          total={total}
           discountedTotal={discountedTotal}
           discountRatio={discountRatio}
           tableClienti={tableClienti}

@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { X, Plus } from 'lucide-react';
 import type { CustomizedItem, Portata } from '../types/entities';
 import { newUniqueId } from '../lib/id';
+import Foglio from './cameriere/Foglio';
+import { Campo } from './gestione/Pezzi';
+import { campo } from './gestione/stile';
 import NumericKeypad from './NumericKeypad';
+import { btnOro, euro } from './sala/ui';
 
 interface Props {
   isOpen: boolean;
@@ -40,55 +43,17 @@ export default function CustomItemModal({ isOpen, currentPortata, onClose, onSav
     onClose();
   };
 
+  const importo = parseFloat(prezzo);
   return (
-    <div className="fixed inset-0 z-[135] flex items-center justify-center p-4 bg-black/90 backdrop-blur-xl animate-in zoom-in duration-200">
-      <div className="bg-surface border border-surface-light w-full max-w-sm rounded-[32px] shadow-2xl overflow-hidden">
-        <div className="p-5">
-          <div className="flex justify-between items-center mb-5">
-            <div>
-              <h2 className="text-lg font-black italic uppercase tracking-tighter text-white">Item <span className="text-gold">Personalizzato</span></h2>
-              <p className="text-[12px] font-black text-gray-500 uppercase tracking-widest mt-0.5">
-                Portata {currentPortata}ª attiva
-              </p>
-            </div>
-            <button onClick={onClose} className="p-2 bg-charcoal rounded-xl text-gray-500 hover:text-white border border-surface-light">
-              <X size={18} />
-            </button>
-          </div>
-
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Nome</label>
-              <input
-                type="text"
-                autoFocus
-                placeholder="es. Tagliere del giorno"
-                value={nome}
-                onChange={e => setNome(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') handleSave(); }}
-                className="w-full bg-charcoal border border-surface-light rounded-xl p-3.5 text-base text-white font-bold outline-none focus:border-gold transition-all"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-[12px] font-black text-gray-500 uppercase tracking-widest ml-1">Prezzo (€)</label>
-              <div className="w-full bg-charcoal border border-surface-light rounded-xl p-3.5 text-2xl text-white font-black text-right tabular-nums">
-                {prezzo || '0'}
-              </div>
-              <NumericKeypad value={prezzo} onChange={setPrezzo} />
-            </div>
-          </div>
-        </div>
-
-        <div className="p-5 bg-charcoal/60 border-t border-surface-light">
-          <button
-            onClick={handleSave}
-            disabled={!nome.trim() || isNaN(parseFloat(prezzo.replace(',', '.'))) || parseFloat(prezzo.replace(',', '.')) < 0}
-            className="w-full bg-gold text-black font-black py-3.5 rounded-xl flex items-center justify-center gap-2 text-sm disabled:opacity-30 active:scale-[0.98] transition-all"
-          >
-            <Plus size={18} /> Aggiungi al conto
-          </button>
-        </div>
-      </div>
-    </div>
+    <Foglio
+      titolo="Fuori menu" sotto={`${currentPortata}ª uscita`} onChiudi={onClose} centrato fermo
+      piede={<button onClick={handleSave} disabled={!nome.trim() || !(importo >= 0)} className={`${btnOro} flex-1 h-16 text-xl`}>Aggiungi{importo > 0 && `, ${euro(importo)}`}</button>}
+    >
+      <Campo nome="Nome"><input type="text" autoFocus placeholder="Tagliere del giorno" value={nome} onChange={e => setNome(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') handleSave(); }} className={campo} /></Campo>
+      <Campo nome="Prezzo" gruppo>
+        <p className="mb-2.5 rounded-2xl bg-charcoal px-4 py-3 text-right text-4xl font-bold tabular-nums">€{prezzo.replace('.', ',') || '0'}</p>
+        <NumericKeypad value={prezzo} onChange={setPrezzo} />
+      </Campo>
+    </Foglio>
   );
 }

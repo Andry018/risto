@@ -1,129 +1,58 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import type { Product, Ingredient, CustomizedItem } from '../types/entities';
 import { calculateItemPrice } from '../lib/priceUtils';
 import { applyGlutenFreePrice, isGlutenFreeRow } from '../lib/glutenFree';
-import { getVariantsForCategory, type ProductVariant } from '../lib/productVariants';
-import { Minus, Plus, Search, X, AlertCircle, Split } from 'lucide-react';
-
-const PORTATA_OPTIONS = [
-  { value: '1', label: '1ª Uscita', color: 'text-rose-400 border-rose-500/30 bg-rose-500/10' },
-  { value: '2', label: '2ª Uscita', color: 'text-sky-400 border-sky-500/30 bg-sky-500/10' },
-  { value: '3', label: '3ª Uscita', color: 'text-amber-400 border-amber-500/30 bg-amber-500/10' },
-  { value: '4', label: '4ª Uscita', color: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10' },
-  { value: '5', label: '5ª Uscita', color: 'text-fuchsia-400 border-fuchsia-500/30 bg-fuchsia-500/10' },
-] as const;
+import { getVariantsForCategory } from '../lib/productVariants';
+import { Minus, Search, X } from 'lucide-react';
+import Foglio from './cameriere/Foglio';
+import { USCITE } from './cameriere/stile';
+import { Contatore } from './gestione/Pezzi';
+import { campo } from './gestione/stile';
+import { btnOro, euro } from './sala/ui';
 
 interface Props {
   isOpen: boolean;
   editingItem: CustomizedItem | null;
   ingredients: Ingredient[];
   products?: Product[];
+  /** 'desktop' = tablet: due colonne, le aggiunte a destra */
   variant?: 'desktop' | 'mobile';
-  /** Il piatto è già sul conto: si salva invece di aggiungere, e si può togliere (solo mobile) */
+  /** Il piatto è già sul conto: si salva invece di aggiungere */
   inCarrello?: boolean;
+  /** Con `inCarrello`: pulsante per toglierlo dal conto */
   onRemove?: () => void;
   onClose: () => void;
   onSave: (item: CustomizedItem) => void;
   onDuettoSave?: (item: CustomizedItem, pairedId: string, pairedName: string) => void;
 }
 
-export default function ProductCustomizationModal({ isOpen, editingItem, ingredients, products, variant = 'desktop', inCarrello = false, onRemove, onClose, onSave, onDuettoSave }: Props) {
-  const [localItem, setLocalItem] = useState<CustomizedItem | null>(null);
+const TITOLO = 'mb-2 text-[17px] font-bold';
+const VOCE = 'min-h-12 px-4 py-2 rounded-2xl text-base font-semibold text-left active:scale-[0.97] transition';
+const SPENTA = 'bg-surface-light text-gray-100';
+const ACCESA = 'bg-white text-black';
+/** Ingredienti che si possono aggiungere più volte */
+const RIPETIBILI = new Set(['Bocconcino']);
+const primaMaiuscola = (t: string) => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+
+export default function ProductCustomizationModal({ isOpen, editingItem, ...resto }: Props) {
+  if (!isOpen || !editingItem) return null;
+  // La chiave cambia col piatto: ogni piatto parte dai suoi dati
+  return <Finestra key={editingItem.uniqueId} piatto={editingItem} {...resto} />;
+}
+
+function Finestra({ piatto, ingredients, products, variant = 'desktop', inCarrello = false, onRemove, onClose, onSave, onDuettoSave }: Omit<Props, 'isOpen' | 'editingItem'> & { piatto: CustomizedItem }) {
+  const [localItem, setLocalItem] = useState<CustomizedItem>(piatto);
   const [ingSearch, setIngSearch] = useState('');
   const [duettoActive, setDuettoActive] = useState(false);
-  const [duettoPairId, setDuettoPairId] = useState('');
-  const [duettoPairName, setDuettoPairName] = useState('');
+  const [coppia, setCoppia] = useState<{ id: string; nome: string } | null>(null);
   const [duettoSearch, setDuettoSearch] = useState('');
-
-  const modalRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (isOpen && editingItem) {
-      setLocalItem({ ...editingItem });
-      setIngSearch('');
-      setDuettoActive(false);
-      setDuettoPairId('');
-      setDuettoPairName('');
-      setDuettoSearch('');
-    }
-    if (!isOpen) {
-      setLocalItem(null);
-      setIngSearch('');
-      setDuettoActive(false);
-      setDuettoPairId('');
-      setDuettoPairName('');
-      setDuettoSearch('');
-    }
-  }, [isOpen, editingItem]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { onClose(); setLocalItem(null); setIngSearch(''); }
-    };
-    document.addEventListener('keydown', handleKey);
-    return () => document.removeEventListener('keydown', handleKey);
-  }, [isOpen, onClose]);
-
-  if (!isOpen || !localItem) return null;
 
   // Pizza senza glutine: prezzo = base SG + ingredienti sopra (vedi lib/glutenFree)
   const pricedItem = applyGlutenFreePrice(localItem, ingredients);
 
-  const portataSection = (
-    <section>
-      <h3 className="text-[12px] font-black text-gray-300 tracking-widest uppercase mb-3">Portata</h3>
-      <div className="flex flex-wrap gap-2">
-        {PORTATA_OPTIONS.map(p => {
-          const isActive = localItem.portata === p.value;
-          return (
-            <button
-              key={p.value}
-              onClick={() => setLocalItem({ ...localItem, portata: p.value })}
-              className={`px-3 min-h-11 rounded-xl text-[12px] font-black uppercase border transition-all ${
-                isActive
-                  ? `${p.color} border-current shadow-lg`
-                  : 'bg-charcoal border-surface-light text-gray-300 hover:text-white'
-              }`}
-            >
-              {p.label}
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
-
-  const removalsSection = (
-    <section>
-      <h3 className="text-[12px] font-black text-gray-300 tracking-widest uppercase mb-4 flex items-center gap-2">
-        <Minus size={14} className="text-red-500" /> {variant === 'mobile' ? 'RIMOZIONI' : 'Togli ingredienti'}
-      </h3>
-      <div className="flex flex-wrap gap-2">
-        {localItem.ingredienti?.map(ing => {
-          const isRemoved = localItem.removedIngredients.includes(ing);
-          const removalPrice = ingredients.find(i => i.nome.toLowerCase() === ing.toLowerCase())?.prezzo_rimozione || 0;
-          return (
-            <button
-              key={ing}
-              onClick={() => {
-                if (isRemoved) setLocalItem({ ...localItem, removedIngredients: localItem.removedIngredients.filter(r => r !== ing) });
-                else setLocalItem({ ...localItem, removedIngredients: [...localItem.removedIngredients, ing] });
-              }}
-              className={`px-4 py-2.5 rounded-xl font-bold text-sm border transition-all ${isRemoved ? 'bg-red-500 border-red-500 text-white shadow-lg shadow-red-500/20' : 'bg-charcoal border-surface-light text-gray-400 hover:border-surface-light-hover'}`}
-            >
-              {isRemoved ? `NO ${ing.toUpperCase()} -€${removalPrice.toFixed(2)}` : ing.toUpperCase()}
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
-
   const isPizza = localItem.categoria.startsWith('Pizze');
   const isAntipasto = localItem.categoria === 'Antipasto' || localItem.categoria === 'Antipasti';
   const hasIngredients = (localItem.ingredienti?.length ?? 0) > 0;
-  const showAdditions = hasIngredients || isAntipasto;
 
   const toggleVariant = (variant: string, price?: number) => {
     const isPizzaVariant = ['Bianca', 'Rossa', 'Rosè', 'Rose'].includes(variant);
@@ -161,20 +90,17 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
   };
 
   const handleSave = () => {
-    if (!localItem) return;
-    if (duettoActive && duettoPairId && onDuettoSave) {
+    if (duettoActive && coppia && onDuettoSave) {
       const updated = {
         ...pricedItem,
         notes: pricedItem.notes
-          ? `${pricedItem.notes}, DUETTO CON: ${duettoPairName}`
-          : `DUETTO CON: ${duettoPairName}`
+          ? `${pricedItem.notes}, DUETTO CON: ${coppia.nome}`
+          : `DUETTO CON: ${coppia.nome}`
       };
-      onDuettoSave(updated, duettoPairId, duettoPairName);
+      onDuettoSave(updated, coppia.id, coppia.nome);
     } else {
       onSave(pricedItem);
     }
-    setLocalItem(null);
-    setIngSearch('');
   };
 
   const setCottura = (cottura: string) => {
@@ -185,291 +111,144 @@ export default function ProductCustomizationModal({ isOpen, editingItem, ingredi
     setLocalItem({ ...localItem, notes: newNotes });
   };
 
-  const categoryVariants = getVariantsForCategory(localItem.categoria);
+  const accesa = (label: string, price: number) => ['Bianca', 'Rossa', 'Rosè', 'Rose'].includes(label) || price
+    ? localItem.addedIngredients.some(a => a.nome === label)
+    : localItem.notes.includes(label);
 
-  const styleMap: Record<string, string> = {
-    gold: 'bg-gold border-gold text-black shadow-lg shadow-gold/20',
-    emerald: 'bg-emerald-500 border-emerald-500 text-black shadow-lg shadow-emerald-500/20',
-    rose: 'bg-rose-500 border-rose-500 text-white shadow-lg shadow-rose-500/20',
+  const cambiaRimozione = (ing: string) => setLocalItem({
+    ...localItem,
+    removedIngredients: localItem.removedIngredients.includes(ing) ? localItem.removedIngredients.filter(r => r !== ing) : [...localItem.removedIngredients, ing],
+  });
+
+  const cambiaAggiunta = (ing: Ingredient) => {
+    const gia = localItem.addedIngredients.some(a => a.nome === ing.nome);
+    setLocalItem({
+      ...localItem,
+      addedIngredients: gia && !RIPETIBILI.has(ing.nome)
+        ? localItem.addedIngredients.filter(a => a.nome !== ing.nome)
+        : [...localItem.addedIngredients, { nome: ing.nome, prezzo: ing.prezzo ?? 0 }],
+    });
   };
-  const styleInactive = 'bg-charcoal border-surface-light text-gray-300 hover:text-white';
+  const togliUna = (nome: string) => {
+    const arr = [...localItem.addedIngredients];
+    arr.splice(arr.findLastIndex(a => a.nome === nome), 1);
+    setLocalItem({ ...localItem, addedIngredients: arr });
+  };
 
-  const variantSection = (sectionName: string, variants: ProductVariant[]) => (
-    <section key={sectionName}>
-      <h3 className="text-[12px] font-black text-gray-300 tracking-widest uppercase mb-4 flex items-center gap-2">
-        <AlertCircle size={14} className="text-gold" /> {sectionName}
-      </h3>
-      <div className="flex flex-wrap gap-2">
-        {variants.map(v => {
-          const isPizzaVariant = ['Bianca', 'Rossa', 'Rosè', 'Rose'].includes(v.label);
-          const isActive = isPizzaVariant || v.price
-            ? localItem.addedIngredients.some(a => a.nome === v.label)
-            : localItem.notes.includes(v.label);
-          const activeStyle = styleMap[v.style] || styleMap.gold;
-          return (
-            <button
-              key={v.id}
-              onClick={() => {
-                if (sectionName === 'COTTURA') setCottura(v.label);
-                else toggleVariant(v.label, v.price);
-              }}
-              className={`px-4 py-2.5 rounded-xl text-sm font-black uppercase border transition-all ${isActive ? activeStyle : styleInactive}`}
-            >
-              {v.label}{isPizza && isGlutenFreeRow(v.label) ? ` · base €${v.price.toFixed(2)}` : v.price > 0 ? ` +€${v.price.toFixed(2)}` : ''}
-            </button>
-          );
-        })}
-      </div>
-    </section>
-  );
+  const pizze = (products ?? []).filter(p => p.categoria.startsWith('Pizze') && p.disponibile && p.id !== localItem.id && p.nome.toLowerCase().includes(duettoSearch.toLowerCase()));
+  const aggiunte = ingredients.filter(i => i.disponibile && i.nome.toLowerCase().includes(ingSearch.toLowerCase()));
 
-  const categorySection = (
+  const scelte = (
     <>
-      {Object.entries(categoryVariants).map(([sectionName, variants]) =>
-        variantSection(sectionName, variants)
-      )}
-      {isPizza && products && (
+      <section>
+        <h3 className={TITOLO}>Quantità</h3>
+        <Contatore valore={localItem.quantity} nome="quantità" onCambia={quantity => setLocalItem({ ...localItem, quantity })} />
+      </section>
+
+      <section>
+        <h3 className={TITOLO}>Uscita</h3>
+        <div className="grid grid-cols-5 gap-2">
+          {USCITE.map(u => <button key={u.value} onClick={() => setLocalItem({ ...localItem, portata: u.value })} aria-pressed={localItem.portata === u.value} aria-label={`${u.value}ª uscita`} className={`h-12 rounded-2xl text-lg font-bold active:scale-95 ${localItem.portata === u.value ? u.on : u.off}`}>{u.value}ª</button>)}
+        </div>
+      </section>
+
+      {hasIngredients && (
         <section>
-          <div className="pt-4 border-t border-surface-light">
-            <div className="flex items-center justify-between mb-3">
-              <h4 className="text-[12px] font-black text-gray-300 tracking-widest uppercase flex items-center gap-2">
-                <Split size={14} className="text-gold" /> DUETTO
-              </h4>
-              <button
-                onClick={() => { setDuettoActive(!duettoActive); if (!duettoActive) { setDuettoPairId(''); setDuettoPairName(''); setDuettoSearch(''); } }}
-                className={`px-4 py-2.5 rounded-xl text-sm font-black uppercase border transition-all ${duettoActive ? 'bg-gold border-gold text-black shadow-lg shadow-gold/20' : 'bg-charcoal border-surface-light text-gray-300 hover:text-white'}`}
-              >
-                {duettoActive ? 'DUETTO ✓' : 'DUETTO'}
-              </button>
-            </div>
-            {duettoActive && (
-              <div className="space-y-2">
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={duettoSearch}
-                    onChange={e => setDuettoSearch(e.target.value)}
-                    placeholder="Cerca pizza da abbinare..."
-                    className="w-full bg-charcoal border border-surface-light rounded-xl py-2.5 pl-4 pr-10 text-sm font-bold text-white outline-none focus:border-gold transition-all"
-                  />
-                  {duettoPairId && (
-                    <button onClick={() => { setDuettoPairId(''); setDuettoPairName(''); }} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-300 hover:text-white">
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-                {duettoPairId ? (
-                  <div className="bg-gold/10 border border-gold/30 rounded-xl px-4 py-3 flex items-center gap-3">
-                    <span className="text-sm font-black text-gold">{duettoPairName}</span>
-                    <span className="text-[12px] text-gray-300">✓ selezionata</span>
-                  </div>
-                ) : (
-                  <div className="max-h-32 overflow-y-auto space-y-1 custom-scrollbar">
-                    {products
-                      .filter(p => p.categoria.startsWith('Pizze') && p.disponibile && p.id !== localItem.id && p.nome.toLowerCase().includes(duettoSearch.toLowerCase()))
-                      .map(p => (
-                        <button
-                          key={p.id}
-                          onClick={() => { setDuettoPairId(p.id); setDuettoPairName(p.nome); }}
-                          className="w-full text-left px-4 py-2.5 rounded-xl font-bold text-xs border border-surface-light bg-charcoal text-gray-300 hover:border-gold/40 hover:text-white transition-all"
-                        >
-                          {p.nome}
-                        </button>
-                      ))}
-                    {products.filter(p => p.categoria.startsWith('Pizze') && p.disponibile && p.id !== localItem.id).length === 0 && (
-                      <p className="text-gray-600 text-xs italic py-2 text-center">Nessuna pizza disponibile</p>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+          <h3 className={TITOLO}>Togli ingredienti</h3>
+          <div className="flex flex-wrap gap-2">
+            {localItem.ingredienti?.map(ing => {
+              const tolto = localItem.removedIngredients.includes(ing);
+              const sconto = ingredients.find(i => i.nome.toLowerCase() === ing.toLowerCase())?.prezzo_rimozione || 0;
+              return <button key={ing} onClick={() => cambiaRimozione(ing)} aria-pressed={tolto} className={`${VOCE} ${tolto ? 'bg-[#FCA5A5] text-black' : SPENTA}`}>{tolto ? `Senza ${ing.toLowerCase()}` : primaMaiuscola(ing)}{tolto && sconto > 0 && ` -${euro(sconto)}`}</button>;
+            })}
           </div>
         </section>
       )}
+
+      {Object.entries(getVariantsForCategory(localItem.categoria)).map(([sezione, varianti]) => (
+        <section key={sezione}>
+          <h3 className={TITOLO}>{primaMaiuscola(sezione)}</h3>
+          <div className="flex flex-wrap gap-2">
+            {varianti.map(v => {
+              const on = accesa(v.label, v.price);
+              return (
+                <button key={v.id} onClick={() => (sezione === 'COTTURA' ? setCottura(v.label) : toggleVariant(v.label, v.price))} aria-pressed={on} className={`${VOCE} ${on ? ACCESA : SPENTA}`}>
+                  {v.label}{isPizza && isGlutenFreeRow(v.label) ? `, base ${euro(v.price)}` : v.price > 0 ? ` +${euro(v.price)}` : ''}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+
+      {isPizza && products && (
+        <section>
+          <h3 className={TITOLO}>Duetto</h3>
+          <button onClick={() => { setDuettoActive(!duettoActive); setCoppia(null); setDuettoSearch(''); }} aria-pressed={duettoActive} className={`${VOCE} w-full ${duettoActive ? ACCESA : SPENTA}`}>{duettoActive ? 'Duetto scelto' : 'Fai un duetto con un\'altra pizza'}</button>
+          {duettoActive && (coppia ? (
+            <button onClick={() => setCoppia(null)} aria-label={`Cambia pizza, ora ${coppia.nome}`} className={`${VOCE} mt-2 w-full flex items-center justify-between bg-[#4A3A16] text-amber-300`}>{coppia.nome}<X size={20} /></button>
+          ) : (
+            <>
+              <input type="text" value={duettoSearch} onChange={e => setDuettoSearch(e.target.value)} placeholder="Cerca la pizza" aria-label="Cerca la pizza da abbinare" className={`${campo} mt-2`} />
+              <div className="mt-2 max-h-52 overflow-y-auto custom-scrollbar flex flex-col gap-1.5">
+                {pizze.map(p => <button key={p.id} onClick={() => setCoppia({ id: p.id, nome: p.nome })} className={`${VOCE} shrink-0 ${SPENTA}`}>{p.nome}</button>)}
+                {pizze.length === 0 && <p className="py-3 text-center text-gray-400">Nessuna pizza trovata.</p>}
+              </div>
+            </>
+          ))}
+        </section>
+      )}
+
+      <section>
+        <h3 className={TITOLO}>Note</h3>
+        <textarea rows={2} placeholder="Ben cotta, senza sale" value={localItem.notes} onChange={e => setLocalItem({ ...localItem, notes: e.target.value })} aria-label="Note" className={`${campo} resize-none`} />
+      </section>
     </>
   );
 
-  const notesSection = (
+  const sezioneAggiunte = (hasIngredients || isAntipasto) && (
     <section>
-      <h3 className="text-[12px] font-black text-gray-300 tracking-widest uppercase mb-4">NOTE SPECIALI</h3>
-      <textarea
-        rows={2}
-        placeholder={variant === 'mobile' ? 'Esempio: Ben cotta, senza sale...' : 'Altre note...'}
-        value={localItem.notes}
-        onChange={e => setLocalItem({ ...localItem, notes: e.target.value })}
-        className="w-full bg-charcoal border border-surface-light rounded-2xl p-4 text-white text-xs font-medium outline-none focus:border-gold transition-all"
-      />
-    </section>
-  );
-
-  const additionsSection = (
-    <section>
-      <div className="flex justify-between items-center mb-4">
-        <h3 className="text-[12px] font-black text-gray-300 tracking-widest uppercase flex items-center gap-2">
-          <Plus size={14} className="text-emerald-500" /> AGGIUNTE
-        </h3>
-        <div className="relative w-48 sm:w-64">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-600" size={14} />
-          <input
-            type="text"
-            placeholder="Cerca aggiunta..."
-            value={ingSearch}
-            onChange={e => setIngSearch(e.target.value)}
-            className="w-full bg-charcoal border border-surface-light rounded-xl py-2.5 pl-10 pr-10 text-xs font-bold text-white outline-none focus:border-gold"
-          />
-          {ingSearch && (
-            <button
-              onClick={() => setIngSearch('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-300 hover:text-white transition-colors p-0.5"
-            >
-              <X size={14} />
-            </button>
-          )}
+      <div className="mb-2 flex items-center gap-3">
+        <h3 className="flex-1 text-[17px] font-bold">Aggiunte</h3>
+        <div className="relative w-52">
+          <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+          <input type="text" placeholder="Cerca" aria-label="Cerca un'aggiunta" value={ingSearch} onChange={e => setIngSearch(e.target.value)} className="w-full h-12 pl-10 pr-11 rounded-2xl bg-charcoal border border-surface-light text-base text-white placeholder:text-gray-400 outline-none focus:border-gold" />
+          {ingSearch && <button onClick={() => setIngSearch('')} aria-label="Cancella ricerca" className="absolute right-0 top-0 w-11 h-12 flex items-center justify-center text-gray-300"><X size={18} /></button>}
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        {ingredients
-          .filter(i => i.disponibile && i.nome.toLowerCase().includes(ingSearch.toLowerCase()))
-          .map(ing => {
-            const stackableIngredients = new Set(['Bocconcino']);
-            const isStackable = stackableIngredients.has(ing.nome);
-            const count = localItem.addedIngredients.filter(a => a.nome === ing.nome).length;
-            const isAdded = count > 0;
-            return (
-              <div key={ing.id} className="relative">
-                <button
-                  onClick={() => {
-                    if (isStackable) {
-                      setLocalItem({ ...localItem, addedIngredients: [...localItem.addedIngredients, { nome: ing.nome, prezzo: ing.prezzo ?? 0 }] });
-                    } else if (isAdded) {
-                      setLocalItem({ ...localItem, addedIngredients: localItem.addedIngredients.filter(a => a.nome !== ing.nome) });
-                    } else {
-                      setLocalItem({ ...localItem, addedIngredients: [...localItem.addedIngredients, { nome: ing.nome, prezzo: ing.prezzo ?? 0 }] });
-                    }
-                  }}
-                  className={`w-full p-3 rounded-xl font-bold text-sm border transition-all text-left flex flex-col gap-0.5 ${isAdded ? (variant === 'mobile' ? 'bg-emerald-500/10 border-emerald-500 text-emerald-400' : 'bg-emerald-500 border-emerald-500 text-black shadow-lg shadow-emerald-500/20') : 'bg-charcoal border-surface-light text-gray-300 hover:border-surface-light-hover'}`}
-                >
-                  <span className={isAdded && variant === 'desktop' ? 'text-black' : 'text-white'}>{ing.nome.toUpperCase()}{isStackable && count > 1 ? ` ×${count}` : ''}</span>
-                  <span className={isAdded && variant === 'desktop' ? 'text-black/60 font-black' : 'text-emerald-500 font-black'}>+ €{((ing.prezzo ?? 0) * (isStackable ? count : 1)).toFixed(2)}</span>
-                </button>
-                {isStackable && count > 1 && (
-                  <button
-                    onClick={() => {
-                      const arr = [...localItem.addedIngredients];
-                      const idx = arr.findLastIndex(a => a.nome === ing.nome);
-                      if (idx > -1) {
-                        arr.splice(idx, 1);
-                        setLocalItem({ ...localItem, addedIngredients: arr });
-                      }
-                    }}
-                    className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-500 rounded-full flex items-center justify-center text-white text-xs font-black shadow-lg border-2 border-surface active:scale-90"
-                  >
-                    −
-                  </button>
-                )}
-              </div>
-            );
-          })}
+        {aggiunte.map(ing => {
+          const n = localItem.addedIngredients.filter(a => a.nome === ing.nome).length;
+          return (
+            <div key={ing.id} className={`rounded-2xl flex items-stretch overflow-hidden ${n ? 'bg-[#6EE7B7] text-black' : SPENTA}`}>
+              <button onClick={() => cambiaAggiunta(ing)} aria-pressed={n > 0} className="flex-1 min-w-0 min-h-14 px-3.5 py-2 text-left active:opacity-70">
+                <span className="block text-base font-semibold leading-tight break-words">{primaMaiuscola(ing.nome)}{n > 1 && ` × ${n}`}</span>
+                <span className={`block text-[15px] font-medium tabular-nums ${n ? 'text-black/70' : 'text-gray-300'}`}>+{euro((ing.prezzo ?? 0) * Math.max(1, n))}</span>
+              </button>
+              {n > 0 && RIPETIBILI.has(ing.nome) && <button onClick={() => togliUna(ing.nome)} aria-label={`Togli un ${ing.nome}`} className="w-12 bg-black/15 flex items-center justify-center active:opacity-70"><Minus size={20} /></button>}
+            </div>
+          );
+        })}
       </div>
+      {aggiunte.length === 0 && <p className="py-6 text-center text-gray-400">Nessun ingrediente trovato.</p>}
     </section>
   );
 
-  const footerSection = (
-    <>
-      <div className="flex items-center gap-6 bg-charcoal p-3 sm:p-4 rounded-3xl border border-surface-light">
-        <span className="hidden sm:inline text-[12px] font-black uppercase text-gray-300 tracking-widest">Quantità</span>
-        <div className="flex items-center gap-4">
-          <button onClick={() => setLocalItem({ ...localItem, quantity: Math.max(1, localItem.quantity - 1) })} className="p-2 bg-surface rounded-xl text-gold border border-surface-light active:scale-90"><Minus size={18} /></button>
-          <span className="text-2xl sm:text-3xl font-black italic w-8 text-center">{localItem.quantity}</span>
-          <button onClick={() => setLocalItem({ ...localItem, quantity: localItem.quantity + 1 })} className="p-2 bg-surface rounded-xl text-gold border border-surface-light active:scale-90"><Plus size={18} /></button>
-        </div>
-      </div>
-      <div className="flex items-center gap-4 sm:gap-6">
-        <div className="text-right">
-          <p className="text-[12px] font-black text-gray-300 uppercase">Totale</p>
-          <p className="text-2xl sm:text-4xl font-black italic text-white">€{calculateItemPrice(pricedItem, ingredients).toFixed(2)}</p>
-        </div>
-        <button
-          onClick={handleSave}
-          className="bg-emerald-500 hover:bg-emerald-600 text-black px-8 sm:px-12 py-4 sm:py-6 rounded-[32px] font-black text-base sm:text-xl shadow-xl shadow-emerald-500/20 active:scale-95 transition-all"
-        >
-          {variant === 'mobile' ? 'AGGIUNGI ALL\'ORDINE' : 'CONFERMA E AGGIUNGI'}
-        </button>
-      </div>
-    </>
-  );
-
-  if (variant === 'mobile') {
-    const chiudi = () => { onClose(); setLocalItem(null); setIngSearch(''); };
-    return (
-      <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 animate-in fade-in duration-150" onClick={chiudi}>
-        <div role="dialog" aria-label={localItem.nome} className="w-full max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden bg-surface rounded-t-[26px] text-white animate-in slide-in-from-bottom-4 duration-200" onClick={e => e.stopPropagation()}>
-          <div className="shrink-0 px-4 pt-4 pb-3 flex items-center gap-3">
-            <div className="flex-1 min-w-0">
-              <h2 className="text-2xl font-bold leading-tight">{localItem.nome}</h2>
-              <p className="text-[15px] font-medium text-gray-300">€{localItem.prezzo.toFixed(2)} più le aggiunte</p>
-            </div>
-            <button onClick={chiudi} aria-label="Chiudi" className="w-12 h-12 shrink-0 rounded-2xl bg-surface-light flex items-center justify-center active:scale-90"><X size={22} /></button>
-          </div>
-          <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-5">
-            <div className="flex items-center gap-3">
-              <span className="flex-1 text-[17px] font-semibold">Quantità</span>
-              <button onClick={() => setLocalItem({ ...localItem, quantity: Math.max(1, localItem.quantity - 1) })} aria-label="Quantità meno" className="w-14 h-12 rounded-2xl bg-surface-light flex items-center justify-center active:scale-90"><Minus size={22} /></button>
-              <span className="w-9 text-center text-2xl font-bold text-amber-400 tabular-nums">{localItem.quantity}</span>
-              <button onClick={() => setLocalItem({ ...localItem, quantity: localItem.quantity + 1 })} aria-label="Quantità più" className="w-14 h-12 rounded-2xl bg-gold text-black flex items-center justify-center active:scale-90"><Plus size={22} strokeWidth={2.6} /></button>
-            </div>
-            {portataSection}
-            {hasIngredients && removalsSection}
-            {categorySection}
-            {showAdditions && additionsSection}
-            {notesSection}
-          </div>
-          <div className="shrink-0 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] flex gap-2.5 bg-black/20">
-            {inCarrello && onRemove && <button onClick={onRemove} className="h-16 px-5 rounded-2xl bg-[#4A1717] text-[#FCA5A5] text-[17px] font-bold active:scale-[0.97]">Togli</button>}
-            <button onClick={handleSave} className="flex-1 h-16 rounded-2xl bg-gold text-black text-[19px] font-bold active:scale-[0.97]">{inCarrello ? 'Salva' : 'Aggiungi'}, €{calculateItemPrice(pricedItem, ingredients).toFixed(2).replace('.', ',')}</button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
+  const tablet = variant === 'desktop';
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl animate-in zoom-in duration-200" onClick={() => { onClose(); setLocalItem(null); setIngSearch(''); }}>
-      <div ref={modalRef} className="bg-surface border border-surface-light w-full max-w-4xl rounded-[32px] shadow-[0_0_100px_rgba(0,0,0,0.5)] overflow-hidden flex flex-col max-h-[88vh]" onClick={e => e.stopPropagation()}>
-        <div className="p-5 border-b border-surface-light flex justify-between items-center bg-surface-light/5 shrink-0">
-          <div>
-            <h2 className="text-2xl font-black italic uppercase tracking-tighter text-white">Personalizza <span className="text-gold">{localItem.nome}</span></h2>
-            <p className="text-[12px] font-black text-gray-300 uppercase tracking-[0.3em] mt-0.5">Configurazione Ingredienti e Varianti</p>
-          </div>
-          <div className="flex items-center gap-4">
-            <div className="text-right">
-              <p className="text-[12px] font-black text-gray-300 uppercase">Prezzo Piatto</p>
-              <p className="text-xl font-black text-white italic">€{calculateItemPrice(pricedItem, ingredients).toFixed(2)}</p>
-            </div>
-            <button onClick={() => { onClose(); setLocalItem(null); setIngSearch(''); }} className="p-3 bg-charcoal rounded-2xl text-gray-300 hover:text-white transition-colors border border-surface-light">
-              <X size={20} />
-            </button>
-          </div>
+    <Foglio
+      titolo={localItem.nome} sotto={`${euro(localItem.prezzo)} più le aggiunte`} onChiudi={onClose} centrato={tablet} largo={tablet && 'molto'}
+      piede={<>
+        {inCarrello && onRemove && <button onClick={onRemove} className="h-16 px-5 rounded-2xl bg-[#4A1717] text-[#FCA5A5] text-[17px] font-bold active:scale-[0.97]">Togli</button>}
+        <button onClick={handleSave} className={`${btnOro} flex-1 h-16 text-[19px]`}>{inCarrello ? 'Salva' : 'Aggiungi'}, {euro(calculateItemPrice(pricedItem, ingredients))}</button>
+      </>}
+    >
+      {tablet && sezioneAggiunte ? (
+        <div className="grid md:grid-cols-2 gap-6">
+          <div className="flex flex-col gap-5 md:sticky md:top-0 md:self-start md:max-h-[calc(92dvh-190px)] md:overflow-y-auto custom-scrollbar md:pr-1">{scelte}</div>
+          {sezioneAggiunte}
         </div>
-        <div className="flex-1 overflow-hidden flex">
-          <div className="w-[40%] border-r border-surface-light p-5 overflow-y-auto custom-scrollbar space-y-6">
-            {portataSection}
-            {categorySection}
-            {hasIngredients && removalsSection}
-            {notesSection}
-          </div>
-          <div className="flex-1 bg-charcoal/30 p-5 overflow-y-auto custom-scrollbar">
-            {showAdditions ? additionsSection : (
-              <div className="h-full flex items-center justify-center text-gray-600 text-sm font-bold italic">
-                Nessun ingrediente extra disponibile
-              </div>
-            )}
-          </div>
-        </div>
-        <div className="p-5 border-t border-surface-light bg-surface-light/5 flex justify-between items-center shrink-0">
-          {footerSection}
-        </div>
-      </div>
-    </div>
+      ) : <div className="flex flex-col gap-5">{scelte}{sezioneAggiunte}</div>}
+    </Foglio>
   );
 }

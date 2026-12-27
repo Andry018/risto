@@ -16,7 +16,6 @@ import FinestrePagamento from './pos/FinestrePagamento';
 import GrigliaProdotti from './pos/GrigliaProdotti';
 import Scontrino from './pos/Scontrino';
 import TestataCassa, { type ElencoConti } from './pos/TestataCassa';
-import { USCITE_CASSA } from './pos/uscite';
 import { useAzioniConto } from './pos/useAzioniConto';
 import { useCatalogo } from './pos/useCatalogo';
 import { useConto } from './pos/useConto';
@@ -127,7 +126,6 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
           isTable={!!tableId}
           busy={azioni.finishingOrder}
           printBusy={!!stampa.printBusy}
-          portate={USCITE_CASSA}
           giaPagato={giaPagato}
           onClose={() => setShowBillReview(false)}
           onDiscount={() => setDiscountModalOpen(true)}
@@ -216,6 +214,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
         ingredients={ingredients}
         products={products}
         variant="desktop"
+        inCarrello={!!editingItem && cart.some(i => i.uniqueId === editingItem.uniqueId)}
         onClose={() => setIsModalOpen(false)}
         onSave={item => { conto.saveCustomization(item); chiudiPersonalizza(); }}
         onDuettoSave={(item, pairedId) => {

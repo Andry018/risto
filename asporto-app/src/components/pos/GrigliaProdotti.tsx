@@ -1,59 +1,30 @@
 import { useRef } from 'react';
-import { Edit3, Plus } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import type { CustomizedItem, Ingredient, MagazzinoArticolo, Product } from '../../types/entities';
 import { filtraProdotti, piattoDisponibile } from '../../lib/comandaCassa';
+import { euro } from '../sala/ui';
 
-const GRIGLIA = 'grid grid-cols-2 min-[1100px]:landscape:grid-cols-3 min-[1360px]:landscape:grid-cols-4 gap-3';
+const GRIGLIA = 'grid grid-cols-2 min-[1100px]:landscape:grid-cols-3 min-[1360px]:landscape:grid-cols-4 gap-2.5';
 
 function CartaProdotto({ product, isTrulyAvailable, cartCount, scorta, onTocca, onPersonalizza, onAggiungi }: {
   product: Product; isTrulyAvailable: boolean; cartCount: number; scorta?: MagazzinoArticolo;
   onTocca: (p: Product) => void; onPersonalizza: (p: Product) => void; onAggiungi: (p: Product) => void;
 }) {
-  const inCart = cartCount > 0;
+  const pochi = !!scorta && scorta.quantita <= (scorta.soglia_minima || 0);
   return (
-    <div
-      onClick={() => isTrulyAvailable && onTocca(product)}
-      className={`bg-surface border p-4 rounded-[20px] flex flex-col justify-between gap-3 text-left transition-all active:scale-95 group shadow-xl min-h-36 relative overflow-hidden cursor-pointer ${
-        !isTrulyAvailable ? 'border-red-500/20 grayscale opacity-60 cursor-not-allowed'
-        : inCart ? 'border-gold/60 ring-2 ring-gold/20'
-        : 'border-surface-light hover:border-gold/40'
-      }`}
-    >
-      {inCart && (
-        <div className="absolute top-2 right-2 z-10">
-          <span className="bg-gold text-black text-[12px] font-black px-2.5 py-0.5 rounded-full shadow-lg shadow-gold/30">×{cartCount}</span>
-        </div>
-      )}
-      <div>
-        <h3 className={`font-bold text-[17px] leading-tight break-words transition-colors ${inCart ? 'pr-8' : ''} ${isTrulyAvailable ? 'group-hover:text-gold' : 'text-gray-500 line-through'}`}>{product.nome}</h3>
-        <p className={`text-[12px] font-black uppercase tracking-widest mt-1 ${isTrulyAvailable ? 'text-gray-500' : 'text-red-500'}`}>
-          {product.categoria}
-        </p>
+    <div onClick={() => isTrulyAvailable && onTocca(product)} className={`min-h-[116px] p-3 rounded-[20px] flex flex-col justify-between gap-2 cursor-pointer active:scale-[0.97] transition ${cartCount > 0 ? 'bg-[#33280F]' : 'bg-surface'} ${isTrulyAvailable ? '' : 'opacity-50 cursor-not-allowed'}`}>
+      <div className="flex items-start gap-2">
+        <h3 className="flex-1 min-w-0 text-[17px] font-semibold leading-tight break-words">{product.nome}</h3>
+        {cartCount > 0 && <span className="min-w-8 h-8 px-2 rounded-xl bg-gold text-black text-base font-bold flex items-center justify-center tabular-nums">{cartCount}</span>}
       </div>
-      <div className="flex flex-wrap justify-between items-end gap-2">
-        <div className="flex flex-col">
-          <span className={`text-xl font-black ${isTrulyAvailable ? 'text-white' : 'text-gray-500'}`}>€{product.prezzo.toFixed(2)}</span>
-          {scorta && (
-            <span className={`text-[12px] font-black uppercase tracking-wider ${scorta.quantita <= (scorta.soglia_minima || 0) ? 'text-rose-400' : 'text-sky-400'}`}>
-              Frigo: {scorta.quantita}{scorta.target_frigo ? `/${scorta.target_frigo}` : ''}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={(e) => { e.stopPropagation(); if (isTrulyAvailable) onPersonalizza(product); }}
-            aria-label={`Personalizza ${product.nome}`}
-            className={`w-10 h-10 flex items-center justify-center rounded-xl border transition-all active:scale-95 ${isTrulyAvailable ? 'bg-charcoal border-surface-light text-gold hover:bg-surface-light' : 'opacity-50'}`}
-          >
-            <Edit3 size={16} />
-          </button>
-          <button
-            onClick={(e) => { e.stopPropagation(); if (isTrulyAvailable) onAggiungi(product); }}
-            aria-label={`Aggiungi ${product.nome}`}
-            className="w-10 h-10 flex items-center justify-center rounded-xl bg-gold text-black font-bold shadow-lg shadow-gold/20 active:scale-95 transition-all hover:bg-gold-hover"
-          >
-            <Plus size={16} />
-          </button>
+      <div className="flex items-end justify-between gap-2">
+        <p className="min-w-0">
+          <span className="block text-lg font-bold text-gold tabular-nums leading-tight">{euro(product.prezzo)}</span>
+          {scorta && <span className={`block text-[14px] font-medium ${pochi ? 'text-rose-300' : 'text-sky-300'}`}>Frigo {scorta.quantita}{scorta.target_frigo ? ` di ${scorta.target_frigo}` : ''}</span>}
+        </p>
+        <div className="flex gap-1.5">
+          <button onClick={e => { e.stopPropagation(); if (isTrulyAvailable) onPersonalizza(product); }} aria-label={`Personalizza ${product.nome}`} className="w-11 h-11 rounded-2xl bg-surface-light border border-white/10 flex items-center justify-center active:scale-90"><Pencil size={18} /></button>
+          <button onClick={e => { e.stopPropagation(); if (isTrulyAvailable) onAggiungi(product); }} aria-label={`Aggiungi ${product.nome}`} className="w-11 h-11 rounded-2xl bg-gold text-black flex items-center justify-center active:scale-90"><Plus size={22} strokeWidth={2.8} /></button>
         </div>
       </div>
     </div>
@@ -105,13 +76,13 @@ export default function GrigliaProdotti({ products, ingredients, magazzino, cart
   const conBevande = activeCategory === 'Bevande' || (!activeCategory && bevande.length > 0);
 
   return (
-    <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar pb-12">
+    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pb-4">
       {conBevande ? (
         <>
           {altri.length > 0 && griglia(altri)}
           {[...new Set(bevande.map(p => p.sottocategoria || 'Altro'))].map(sub => (
             <div key={sub}>
-              <div className="text-[12px] font-black text-gold uppercase tracking-widest py-3 mb-2 border-b border-surface-light">{sub}</div>
+              <h2 className="pt-4 pb-2 text-[17px] font-bold text-gray-300">{sub}</h2>
               {griglia(bevande.filter(p => (p.sottocategoria || 'Altro') === sub))}
             </div>
           ))}

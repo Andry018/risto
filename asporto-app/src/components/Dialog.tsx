@@ -43,8 +43,8 @@ export default function Dialog({
     dialogStack.push(id);
 
     const panel = panelRef.current;
-    const first = panel?.querySelector<HTMLElement>(FOCUSABLE);
-    (first ?? panel)?.focus();
+    // Un campo con autoFocus ha già preso il focus: non glielo si toglie
+    if (!panel?.contains(document.activeElement)) (panel?.querySelector<HTMLElement>(FOCUSABLE) ?? panel)?.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (dialogStack[dialogStack.length - 1] !== id) return;

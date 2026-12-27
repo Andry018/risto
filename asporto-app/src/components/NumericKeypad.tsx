@@ -37,13 +37,9 @@ export default function NumericKeypad({ value, onChange, allowDecimal = true, cl
           aria-label={key === 'back' ? 'Cancella' : undefined}
           onClick={() => press(key)}
           disabled={key === '.' && !allowDecimal}
-          className={`h-14 rounded-2xl font-bold text-2xl flex items-center justify-center transition-all active:scale-90 disabled:opacity-20 ${
-            key === 'back'
-              ? 'bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20'
-              : 'bg-charcoal border border-surface-light text-white hover:border-gold/40'
-          }`}
+          className={`h-14 rounded-2xl font-bold text-2xl flex items-center justify-center transition active:scale-95 disabled:opacity-20 ${key === 'back' ? 'bg-[#4A1717] text-[#FCA5A5]' : 'bg-surface-light text-white'}`}
         >
-          {key === 'back' ? <Delete size={24} /> : key}
+          {key === 'back' ? <Delete size={24} /> : key === '.' ? ',' : key}
         </button>
       ))}
     </div>

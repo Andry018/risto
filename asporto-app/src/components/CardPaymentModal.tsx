@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
-import { CreditCard, CheckCircle, X, AlertCircle, ChevronRight, Printer, RotateCcw, Loader2 } from 'lucide-react';
+import { CheckCircle, Loader2, Printer } from 'lucide-react';
 import { payWithCard, printFiscalReceipt } from '../lib/ecrAgent';
 import { recordCardPayment } from '../lib/cardPayments';
 import type { PaymentResult, FiscalReceiptItem } from '../lib/ecrAgent';
+import Foglio from './cameriere/Foglio';
+import { btn, btnOro, euro } from './sala/ui';
 
 type Phase = 'confirm' | 'paying' | 'partSuccess' | 'allDone' | 'error' | 'uncertain';
 
@@ -59,8 +61,6 @@ export default function CardPaymentModal({
   }, [open]);
 
   if (!open) return null;
-
-  const amountLabel = `€${eachAmount.toFixed(2)}`;
 
   async function triggerFiscalPrint(authCode?: string) {
     setPrintingFiscal(true);
@@ -154,249 +154,82 @@ export default function CardPaymentModal({
     void startPayment(currentPart);
   }
 
-  // -------------------------------------------------------------------------
-  // Render
-  // -------------------------------------------------------------------------
+  const titolo = { confirm: 'Paga con carta', paying: 'Aspetto il POS', partSuccess: `Quota ${currentPart} pagata`, allDone: 'Pagamento riuscito', error: 'Pagamento non riuscito', uncertain: 'Controlla il POS' }[phase];
+  const autorizzazione = lastResult?.authCode && <p className="text-center text-[15px] text-gray-400">Autorizzazione {lastResult.authCode}</p>;
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-surface border border-surface-light w-full max-w-sm rounded-[40px] shadow-2xl overflow-hidden">
-
-        {/* Header */}
-        <div className="px-8 pt-8 pb-6 border-b border-surface-light flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center">
-              <CreditCard size={20} className="text-sky-400" />
-            </div>
-            <div>
-              <p className="text-[12px] font-black uppercase tracking-widest text-gray-500">
-                {isSplit ? `Quota ${currentPart} di ${totalParts}` : 'Pagamento carta'}
-              </p>
-              <h2 className="text-lg font-black italic uppercase text-white leading-tight">
-                {label || 'Pagamento POS'}
-              </h2>
-            </div>
-          </div>
-          {phase !== 'paying' && (
-            <button
-              onClick={handleClose}
-              className="p-2 bg-charcoal rounded-xl text-gray-500 hover:text-white border border-surface-light transition-all"
-            >
-              <X size={18} />
-            </button>
-          )}
-        </div>
-
-        {/* Body */}
-        <div className="p-8 space-y-6">
-
-          {/* Importo */}
-          <div className="bg-charcoal border border-surface-light rounded-3xl p-6 text-center">
-            {isSplit && (
-              <p className="text-[12px] font-black uppercase tracking-widest text-gray-500 mb-1">
-                Importo per quota
-              </p>
-            )}
-            <p className="text-5xl font-black italic text-sky-400">{amountLabel}</p>
-            {isSplit && (
-              <p className="text-xs text-gray-500 mt-2">
-                Totale: €{totalAmount.toFixed(2)} · {totalParts} persone
-              </p>
-            )}
-          </div>
-
-          {/* Progress quote (split) */}
-          {isSplit && results.length > 0 && (
-            <div className="flex gap-1.5">
-              {Array.from({ length: totalParts }).map((_, i) => (
-                <div
-                  key={i}
-                  className={`flex-1 h-1.5 rounded-full ${
-                    i < results.length
-                      ? 'bg-emerald-500'
-                      : i === results.length
-                      ? 'bg-sky-500 animate-pulse'
-                      : 'bg-surface-light'
-                  }`}
-                />
-              ))}
-            </div>
-          )}
-
-          {/* === FASE: confirm === */}
-          {phase === 'confirm' && (
-            <div className="space-y-3">
-              <p className="text-xs text-gray-400 text-center">
-                {isSplit
-                  ? `Presentare il terminale alla persona ${currentPart}`
-                  : 'Presentare la carta al terminale PAX A35'}
-              </p>
-              <button
-                onClick={() => startPayment(currentPart)}
-                className="w-full bg-sky-500 hover:bg-sky-400 text-white font-black text-base py-4 rounded-2xl shadow-lg shadow-sky-500/20 transition-all active:scale-95 flex items-center justify-center gap-2"
-              >
-                <CreditCard size={18} />
-                AVVIA PAGAMENTO
-              </button>
-              <button
-                onClick={handleClose}
-                className="w-full bg-charcoal border border-surface-light text-gray-400 font-black text-xs py-3 rounded-2xl transition-all active:scale-95 hover:text-white"
-              >
-                ANNULLA
-              </button>
-            </div>
-          )}
-
-          {/* === FASE: paying === */}
-          {phase === 'paying' && (
-            <div className="text-center space-y-4 py-4">
-              <div className="w-16 h-16 rounded-full border-4 border-sky-500 border-t-transparent animate-spin mx-auto" />
-              <div>
-                <p className="text-white font-black text-lg">In attesa del terminale...</p>
-                <p className="text-gray-500 text-xs mt-1">
-                  Il cliente può inserire, avvicinare o strisciare la carta
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* === FASE: partSuccess (quota pagata, ne mancano altre) === */}
-          {phase === 'partSuccess' && lastResult && (
-            <div className="space-y-4">
-              <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-4 text-center">
-                <CheckCircle size={28} className="text-emerald-400 mx-auto mb-2" />
-                <p className="text-emerald-400 font-black">Quota {currentPart} approvata</p>
-                {lastResult.authCode && (
-                  <p className="text-[12px] text-gray-500 mt-1 font-mono">
-                    Auth: {lastResult.authCode}
-                  </p>
-                )}
-              </div>
-              <p className="text-xs text-gray-400 text-center">
-                Passare il terminale alla persona {currentPart + 1}
-              </p>
-              <button
-                onClick={handleNextPart}
-                className="w-full bg-sky-500 hover:bg-sky-400 text-white font-black text-base py-4 rounded-2xl shadow-lg shadow-sky-500/20 transition-all active:scale-95 flex items-center justify-center gap-2"
-              >
-                PERSONA {currentPart + 1} <ChevronRight size={18} />
-              </button>
-            </div>
-          )}
-
-          {/* === FASE: allDone === */}
-          {phase === 'allDone' && lastResult && (
-            <div className="space-y-4">
-              <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-5 text-center">
-                <CheckCircle size={36} className="text-emerald-400 mx-auto mb-3" />
-                <p className="text-emerald-400 font-black text-lg">
-                  {isSplit ? 'Tutte le quote approvate!' : 'Pagamento approvato!'}
-                </p>
-                {lastResult.authCode && (
-                  <p className="text-[12px] text-gray-500 mt-2 font-mono">
-                    Auth: {lastResult.authCode}
-                  </p>
-                )}
-              </div>
-
-              {/* Stato stampa scontrino fiscale Custom Big Plus RT */}
-              {printingFiscal && (
-                <div className="bg-sky-500/5 border border-sky-500/20 rounded-2xl p-4 flex items-center gap-3">
-                  <Loader2 size={18} className="text-sky-400 shrink-0 animate-spin" />
-                  <div>
-                    <p className="text-sky-400 font-black text-xs">Stampa scontrino fiscale...</p>
-                    <p className="text-gray-500 text-[12px] mt-0.5">Cassa Custom Big Plus RT</p>
-                  </div>
-                </div>
-              )}
-
-              {fiscalPrinted && !printingFiscal && (
-                <div className="bg-emerald-500/5 border border-emerald-500/20 rounded-2xl p-4 flex items-center gap-3">
-                  <Printer size={18} className="text-emerald-400 shrink-0" />
-                  <p className="text-emerald-400 font-black text-xs">Scontrino fiscale stampato</p>
-                </div>
-              )}
-
-              {fiscalError && !printingFiscal && (
-                <div className="bg-amber-500/5 border border-amber-500/20 rounded-2xl p-4 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Printer size={18} className="text-amber-400 shrink-0" />
-                    <div>
-                      <p className="text-amber-400 font-black text-xs">Scontrino non stampato</p>
-                      <p className="text-gray-500 text-[12px] mt-0.5">{fiscalError}</p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => triggerFiscalPrint(lastResult.authCode)}
-                    className="shrink-0 px-3 py-2 bg-amber-500/10 border border-amber-500/20 text-amber-400 font-black text-[12px] rounded-xl transition-all hover:bg-amber-500/20"
-                  >
-                    RIPROVA
-                  </button>
-                </div>
-              )}
-
-              <button
-                onClick={handleDone}
-                disabled={printingFiscal}
-                className="w-full bg-gold hover:bg-gold-hover text-black font-black text-base py-4 rounded-2xl shadow-lg shadow-gold/20 transition-all active:scale-95 flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                <CheckCircle size={18} /> CHIUDI CONTO
-              </button>
-            </div>
-          )}
-
-          {/* === FASE: error === */}
-          {phase === 'error' && (
-            <div className="space-y-4">
-              <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-4 text-center">
-                <AlertCircle size={28} className="text-red-400 mx-auto mb-2" />
-                <p className="text-red-400 font-black">Transazione non riuscita</p>
-                <p className="text-gray-400 text-xs mt-1">{errorMsg}</p>
-              </div>
-              <button
-                onClick={handleRetry}
-                className="w-full bg-charcoal border border-sky-500/30 text-sky-400 font-black text-sm py-4 rounded-2xl transition-all active:scale-95 flex items-center justify-center gap-2 hover:bg-sky-500/10"
-              >
-                <RotateCcw size={16} /> RIPROVA
-              </button>
-              <button
-                onClick={handleClose}
-                className="w-full bg-charcoal border border-surface-light text-gray-400 font-black text-xs py-3 rounded-2xl transition-all active:scale-95 hover:text-white"
-              >
-                ANNULLA
-              </button>
-            </div>
-          )}
-
-          {/* === FASE: uncertain — esito non verificabile, rischio doppio addebito === */}
-          {phase === 'uncertain' && (
-            <div className="space-y-4">
-              <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-center">
-                <AlertCircle size={28} className="text-amber-400 mx-auto mb-2" />
-                <p className="text-amber-400 font-black">Esito del pagamento sconosciuto</p>
-                <p className="text-gray-300 text-xs mt-2">
-                  Il terminale ha ricevuto la richiesta ma la risposta è andata persa.
-                  <strong className="text-white"> Controlla sul POS o sullo scontrino del POS</strong> se il pagamento è passato.
-                </p>
-                <p className="text-gray-500 text-[12px] mt-2">{errorMsg}</p>
-              </div>
-              <button
-                onClick={handleRetry}
-                className="w-full bg-charcoal border border-amber-500/30 text-amber-400 font-black text-xs py-4 rounded-2xl transition-all active:scale-95 flex items-center justify-center gap-2 hover:bg-amber-500/10"
-              >
-                <RotateCcw size={16} /> NON È PASSATO — RIPROVA
-              </button>
-              <button
-                onClick={handleClose}
-                className="w-full bg-charcoal border border-surface-light text-gray-400 font-black text-xs py-3 rounded-2xl transition-all active:scale-95 hover:text-white"
-              >
-                È PASSATO / CHIUDI (registra il conto a mano)
-              </button>
-            </div>
-          )}
-
-        </div>
+    <Foglio
+      titolo={titolo}
+      sotto={[label, isSplit && `quota ${currentPart} di ${totalParts}`].filter(Boolean).join(', ') || undefined}
+      onChiudi={phase === 'paying' ? undefined : handleClose}
+      centrato fermo
+      piede={
+        phase === 'confirm' ? <>
+          <button onClick={handleClose} className={`${btn} h-16 px-5 text-[17px]`}>Annulla</button>
+          <button onClick={() => void startPayment(currentPart)} className={`${btnOro} flex-1 h-16 text-xl`}>Avvia pagamento</button>
+        </>
+        : phase === 'partSuccess' ? <button onClick={handleNextPart} className={`${btnOro} flex-1 h-16 text-xl`}>Persona {currentPart + 1}</button>
+        : phase === 'allDone' ? <button onClick={handleDone} disabled={printingFiscal} className={`${btnOro} flex-1 h-16 text-xl`}>Chiudi conto</button>
+        : phase === 'error' ? <>
+          <button onClick={handleClose} className={`${btn} h-16 px-5 text-[17px]`}>Annulla</button>
+          <button onClick={handleRetry} className={`${btnOro} flex-1 h-16 text-xl`}>Riprova</button>
+        </>
+        : phase === 'uncertain' ? <>
+          <button onClick={handleClose} className={`${btn} flex-1 h-16 px-3 leading-tight`}>È passato, chiudo</button>
+          <button onClick={handleRetry} className={`${btnOro} flex-1 h-16 px-3 leading-tight`}>Non è passato, riprova</button>
+        </>
+        : undefined
+      }
+    >
+      <div className="rounded-[20px] bg-charcoal px-4 py-5 text-center">
+        <p className="text-5xl font-bold tabular-nums">{euro(eachAmount)}</p>
+        {isSplit && <p className="mt-1.5 text-[15px] text-gray-300">{totalParts} quote, in tutto {euro(totalAmount)}</p>}
       </div>
-    </div>
+
+      {isSplit && results.length > 0 && (
+        <div className="flex gap-1.5" role="img" aria-label={`${results.length} quote pagate su ${totalParts}`}>
+          {Array.from({ length: totalParts }, (_, i) => <span key={i} className={`flex-1 h-2 rounded-full ${i < results.length ? 'bg-emerald-400' : i === results.length ? 'bg-sky-400' : 'bg-surface-light'}`} />)}
+        </div>
+      )}
+
+      {phase === 'confirm' && <p className="text-center text-[17px] text-gray-300">{isSplit ? `Dai il POS alla persona ${currentPart}, poi avvia.` : "Avvia, poi il cliente appoggia la carta sul POS."}</p>}
+
+      {phase === 'paying' && (
+        <div role="status" className="py-6 flex flex-col items-center gap-4 text-center">
+          <div className="w-14 h-14 rounded-full border-4 border-sky-400 border-t-transparent animate-spin" />
+          <p className="text-[17px] text-gray-300">Il cliente può appoggiare, inserire o strisciare la carta.</p>
+        </div>
+      )}
+
+      {phase === 'partSuccess' && lastResult && <>
+        <p role="status" className="flex items-center justify-center gap-2 text-lg font-semibold text-emerald-300"><CheckCircle size={22} /> Quota {currentPart} approvata</p>
+        {autorizzazione}
+        <p className="text-center text-[17px] text-gray-300">Passa il POS alla persona {currentPart + 1}.</p>
+      </>}
+
+      {phase === 'allDone' && lastResult && <>
+        <p role="status" className="flex items-center justify-center gap-2 text-lg font-semibold text-emerald-300"><CheckCircle size={22} /> {isSplit ? 'Tutte le quote sono pagate' : 'Pagamento approvato'}</p>
+        {autorizzazione}
+        {printingFiscal && <p className="flex items-center justify-center gap-2 text-[17px] text-gray-300"><Loader2 size={20} className="animate-spin" /> Stampo lo scontrino fiscale…</p>}
+        {fiscalPrinted && !printingFiscal && <p className="flex items-center justify-center gap-2 text-[17px] text-gray-300"><Printer size={20} /> Scontrino fiscale stampato</p>}
+        {fiscalError && !printingFiscal && (
+          <div className="rounded-[20px] bg-[#43330D] p-3.5 flex items-center gap-3">
+            <p className="flex-1 min-w-0 text-[#FCD34D] font-semibold">Scontrino non stampato<span className="block text-[15px] font-medium text-gray-200 break-words">{fiscalError}</span></p>
+            <button onClick={() => void triggerFiscalPrint(lastResult.authCode)} className={`${btn} h-12 px-4 shrink-0`}>Riprova</button>
+          </div>
+        )}
+      </>}
+
+      {phase === 'error' && <p role="alert" className="rounded-[20px] bg-[#4A1717] p-4 text-[17px] font-semibold text-[#FCA5A5] break-words">{errorMsg}</p>}
+
+      {/* Esito non verificabile: riprovare senza guardare il POS può far pagare due volte */}
+      {phase === 'uncertain' && (
+        <div role="alert" className="rounded-[20px] bg-[#43330D] p-4 text-[17px] text-gray-100">
+          <p className="font-semibold text-[#FCD34D]">Non so se il pagamento è passato.</p>
+          <p className="mt-1">Guarda sul POS o sul suo scontrino. Se è passato, chiudi e registra il conto a mano: riprovando pagherebbe due volte.</p>
+          <p className="mt-2 text-[15px] text-gray-300 break-words">{errorMsg}</p>
+        </div>
+      )}
+    </Foglio>
   );
 }
