@@ -5,10 +5,11 @@ Lingua del progetto: **italiano** (UI, commenti, commit).
 
 ## Struttura
 - `asporto-app/` — app principale: React 19 + TypeScript 5.9 + Vite 5 + Tailwind 4, PWA, Capacitor (Android/iOS)
-  - `src/components/` — viste: `POSView.tsx` (cassa), `WaiterMobileView.tsx` (cameriere da telefono: stato e scritture; schermate in `cameriere/*`),
+  - `src/components/` — viste: `POSView.tsx` (cassa: disposizione e finestre aperte; `pos/*`: pezzi dello schermo e hook — `useConto` stato e
+    allineamento, `useAzioniConto` scritture, `usePagamenti` incassi, `useStampaCassa` stampe), `WaiterMobileView.tsx` (cameriere da telefono: stato e scritture; schermate in `cameriere/*`),
     `sala/SalaView.tsx` (home del tablet: mappa + pannello arrivi/conto), `AdminView.tsx` + `admin/*` (KitchenHub, rotta `/kitchen`), `MagazzinoView.tsx`,
     `ReservationsView.tsx`, `PublicMenuView.tsx` (`/menu`, pubblica)
-  - `src/lib/` — logica: `OfflineSync.ts` (syncManager), `staffAuth.ts` (PIN), `dateUtils.ts`, `lanPrint.ts`,
+  - `src/lib/` — logica: `OfflineSync.ts` (syncManager), `comandaCassa.ts` (carrello ↔ ordine, cucina/sala, filtro prodotti), `staffAuth.ts` (PIN), `dateUtils.ts`, `lanPrint.ts`,
     `ecrAgent.ts`, `appSettings.ts`, `turni.ts`; test in `src/lib/__tests__/` (Vitest)
   - `src/types/entities.ts` — tipi condivisi
   - `menu-lite.html` — menu per Kindle/e-ink: HTML + **JS ES5**, niente React (vedi commento nel file)
