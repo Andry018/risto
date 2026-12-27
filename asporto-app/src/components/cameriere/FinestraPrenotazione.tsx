@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
+import { nomeCorto } from '../../lib/tableStatus';
 import type { Reservation, Tavolo } from '../../types/entities';
 import Dialog from '../Dialog';
 
@@ -9,6 +10,7 @@ export default function FinestraPrenotazione({ prenotazione, iniziale, tavoli, o
   onSalva: (dati: Partial<Reservation>) => void; onElimina: () => void; onChiudi: () => void;
 }) {
   const [form, setForm] = useState(iniziale);
+  const tavolo = tavoli.find(t => t.id === form.tavolo_id);
   return (
     <Dialog
       open
@@ -23,7 +25,7 @@ export default function FinestraPrenotazione({ prenotazione, iniziale, tavoli, o
             <div>
               <h2 className="text-lg font-black italic uppercase tracking-tighter text-white">{prenotazione ? 'Modifica' : 'Nuova'} <span className="text-gold">Prenotazione</span></h2>
               <p className="text-[12px] font-black text-gray-400 uppercase tracking-widest mt-0.5">
-                {'Nessun tavolo assegnato'}
+                {tavolo ? `Tavolo assegnato: ${nomeCorto(tavolo.nome)}` : 'Nessun tavolo assegnato'}
               </p>
             </div>
             <button onClick={onChiudi} aria-label="Chiudi" className="p-2 bg-charcoal rounded-xl text-gray-400 hover:text-white border border-surface-light">
