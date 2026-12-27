@@ -16,6 +16,18 @@ interface ChangeEntry {
 
 const CHANGELOG: ChangeEntry[] = [
   {
+    version: '2.4.1',
+    date: '2026-12-27',
+    type: 'fix',
+    title: 'Turni, etichette rapide e impostazioni',
+    description: 'Tre correzioni in Impostazioni e HACCP',
+    details: [
+      'Turni, tabella Settimana: P e S segnano il giorno toccato, non quello scelto sopra',
+      'Etichette rapide: i pulsanti sono gli stessi su tutti i dispositivi e la X per toglierli si vede anche col dito',
+      'Impostazioni: tolti "Svuota Database" e "Ripristina Dati Demo"',
+    ],
+  },
+  {
     version: '2.4.0',
     date: '2026-12-27',
     type: 'feature',

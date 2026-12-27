@@ -129,6 +129,7 @@ export const SETTINGS_KEYS = {
   publishMenuSecret: 'risto_setting_publish_menu_secret',
   ecrAgentUrl:       'risto_setting_ecr_agent_url',
   whatsappQuickReplies: 'risto_setting_whatsapp_quick_replies',
+  haccpEtichetteRapide: 'risto_setting_haccp_etichette_rapide',
 } as const;
 
 // Il secret del Pannello Sistema non esiste più (ora basta il PIN di un amministratore): via dai dispositivi

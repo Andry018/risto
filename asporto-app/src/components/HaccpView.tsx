@@ -6,6 +6,7 @@ import { getPrintAgentUrl } from '../lib/printConfig';
 import { useConfirm } from './ConfirmModal';
 import { toLocalISODate } from '../lib/dateUtils';
 import { scadenzaStato, isUrgente, ordinaPerScadenza } from '../lib/haccpScadenze';
+import { caricaRapide, modificaRapide, rapideInLocale, unisciElenchi } from '../lib/etichetteRapide';
 import { useToast } from './Toast';
 import { QRCodeCanvas } from 'qrcode.react';
 import { Save, Printer, Trash2, Edit2, X, Copy, Package, Truck, History, Plus, ArrowLeft } from 'lucide-react';
@@ -86,10 +87,8 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
   const [loadingStorico, setLoadingStorico] = useState(false);
 
   // Quick label tab
-  const QUICK_BUTTONS_KEY = 'risto_haccp_quick_buttons';
-  const [quickButtons, setQuickButtons] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem(QUICK_BUTTONS_KEY) || '[]'); } catch { return []; }
-  });
+  const [quickButtons, setQuickButtons] = useState<string[]>(rapideInLocale);
+  const [savingQuick, setSavingQuick] = useState(false);
   const [quickNewName, setQuickNewName] = useState('');
   const [quickPrinting, setQuickPrinting] = useState<string | null>(null);
 
@@ -165,7 +164,7 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
   }, []);
 
   // lo storico serve subito: le scadenze urgenti compaiono sulla scheda 'Scadenze'
-  useEffect(() => { fetchProdotti(); fetchLinks(); fetchFornitori(); fetchStorico(); }, [fetchProdotti, fetchLinks, fetchFornitori, fetchStorico]);
+  useEffect(() => { fetchProdotti(); fetchLinks(); fetchFornitori(); fetchStorico(); void caricaRapide().then(setQuickButtons); }, [fetchProdotti, fetchLinks, fetchFornitori, fetchStorico]);
 
   /* ~~~ RICETTE CRUD ~~~ */
 
@@ -387,20 +386,29 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
     }
   }
 
-  function saveQuickButtons(buttons: string[]) {
-    setQuickButtons(buttons);
-    localStorage.setItem(QUICK_BUTTONS_KEY, JSON.stringify(buttons));
+  /** true se l'elenco comune è stato salvato */
+  async function updateQuickButtons(cambia: (elenco: string[]) => string[]): Promise<boolean> {
+    if (savingQuick) return false;
+    setSavingQuick(true);
+    const elenco = await modificaRapide(cambia);
+    setSavingQuick(false);
+    if (!elenco) {
+      addToast({ type: 'error', title: 'Non salvato', message: 'Server non raggiungibile: riprova quando torna la rete.' });
+      return false;
+    }
+    setQuickButtons(elenco);
+    return true;
   }
 
-  function addQuickButton() {
+  async function addQuickButton() {
     const name = quickNewName.trim();
-    if (!name || quickButtons.includes(name)) return;
-    saveQuickButtons([...quickButtons, name]);
-    setQuickNewName('');
+    if (!name) return;
+    if (await updateQuickButtons(elenco => unisciElenchi(elenco, [name]))) setQuickNewName('');
   }
 
-  function removeQuickButton(name: string) {
-    saveQuickButtons(quickButtons.filter(b => b !== name));
+  async function removeQuickButton(name: string) {
+    const ok = await confirm({ title: 'Elimina pulsante', message: `Togliere "${name}" dalle etichette rapide? Sparisce da tutti i dispositivi.`, destructive: true });
+    if (ok) await updateQuickButtons(elenco => elenco.filter(b => b !== name));
   }
 
   async function quickPrint(nome: string) {
@@ -469,7 +477,7 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
           {quickButtons.length > 0 && (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-8">
               {quickButtons.map(name => (
-                <div key={name} className="relative group">
+                <div key={name} className="relative">
                   <button
                     onClick={() => quickPrint(name)}
                     disabled={quickPrinting !== null}
@@ -482,10 +490,12 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
                     </p>
                   </button>
                   <button
-                    onClick={() => removeQuickButton(name)}
-                    className="absolute top-2 right-2 w-6 h-6 rounded-full bg-charcoal text-gray-500 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all flex items-center justify-center"
+                    onClick={() => void removeQuickButton(name)}
+                    disabled={savingQuick}
+                    aria-label={`Elimina ${name}`}
+                    className="absolute top-2 right-2 w-11 h-11 rounded-full bg-charcoal text-gray-400 hover:text-red-400 active:scale-90 transition-all flex items-center justify-center disabled:opacity-40"
                   >
-                    <X size={12} />
+                    <X size={18} />
                   </button>
                 </div>
               ))}
@@ -522,13 +532,13 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
                 type="text"
                 value={quickNewName}
                 onChange={e => setQuickNewName(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && addQuickButton()}
+                onKeyDown={e => { if (e.key === 'Enter') void addQuickButton(); }}
                 placeholder="es. Pomodorini, Ragù, Besciamella..."
                 className="flex-1 min-w-0 bg-charcoal border border-surface-light rounded-xl p-3 text-white font-bold text-sm outline-none focus:border-gold transition-colors"
               />
               <button
-                onClick={addQuickButton}
-                disabled={!quickNewName.trim()}
+                onClick={() => void addQuickButton()}
+                disabled={!quickNewName.trim() || savingQuick}
                 className="shrink-0 px-4 bg-gold hover:bg-gold-hover text-black font-black rounded-xl flex items-center gap-2 disabled:opacity-40 transition-all"
               >
                 <Plus size={18} /> Aggiungi

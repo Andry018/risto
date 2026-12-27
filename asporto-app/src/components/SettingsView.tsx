@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, Palette, Printer, KeyRound,
-  BarChart3, Trash2, RotateCcw, Sun, Store, UtensilsCrossed,
+  BarChart3, Trash2, Sun, Store, UtensilsCrossed,
   Smartphone, MonitorCog, Info, Save, Check, Wifi, Database, FileText,
   Users, Plus, Edit3, X, CalendarClock, ChevronLeft, ChevronRight, Globe, UploadCloud,
   Download, FolderOpen
@@ -15,7 +15,6 @@ import {
   type StaffUser, type StaffRole,
 } from '../lib/staffAuth';
 import { hasTurno, toggleTurno, loadTurniFromDb, readTurni, type TurnoTipo, type TurnoEntry } from '../lib/turni';
-import { dbUtils } from '../lib/DatabaseUtils';
 import { useConfirm } from './ConfirmModal';
 import { useToast } from './Toast';
 import { getPrintAgentUrl, getPrinterIp, getPrinterPort } from '../lib/printConfig';
@@ -37,7 +36,7 @@ const SECTIONS = [
   { id: 'sicurezza', label: 'Sicurezza', icon: KeyRound, desc: 'PIN del responsabile' },
   { id: 'personale', label: 'Personale', icon: CalendarClock, desc: 'Operatori e turni' },
   { id: 'menu-online', label: 'Menu Online', icon: Globe, desc: 'Pubblica il menu su internet' },
-  { id: 'sistema', label: 'Sistema', icon: MonitorCog, desc: 'Database e manutenzione' },
+  { id: 'sistema', label: 'Sistema', icon: MonitorCog, desc: 'Report, documenti e servizi' },
   { id: 'files', label: 'File Manager', icon: FolderOpen, desc: 'Gestisci file server' },
 ] as const;
 
@@ -120,7 +119,6 @@ export default function SettingsView() {
 
   const [newPin, setNewPin] = useState('');
   const [confirmNewPin, setConfirmNewPin] = useState('');
-  const [loadingAction, setLoadingAction] = useState<string | null>(null);
 
   const [turniDate, setTurniDate] = useState(() => toLocalISODate());
   const [turniTick, setTurniTick] = useState(0);
@@ -128,8 +126,8 @@ export default function SettingsView() {
   useEffect(() => {
     void loadTurniFromDb().then(() => setTurniTick(t => t + 1));
   }, []);
-  const handleToggleTurno = async (userId: string, turno: TurnoTipo) => {
-    const ok = await toggleTurno(userId, turniDate, turno);
+  const handleToggleTurno = async (userId: string, turno: TurnoTipo, data = turniDate) => {
+    const ok = await toggleTurno(userId, data, turno);
     if (!ok) addToast({ type: 'error', title: 'Sync fallito', message: 'Impossibile salvare il turno sul server. Riprova.' });
     setTurniTick(t => t + 1);
   };
@@ -397,23 +395,6 @@ export default function SettingsView() {
     }
   };
 
-  const handleCleanup = async () => {
-    if (!(await requireManagerPin('svuotare il database'))) return;
-    const ok = await confirm({ title: 'Pulisci database', message: 'Eliminare TUTTI gli ordini e resettare i tavoli?', destructive: true });
-    if (!ok) return;
-    setLoadingAction('cleanup');
-    try { await dbUtils.cleanupDatabase(); addToast({ type: 'success', title: 'Database pulito!' }); } catch { addToast({ type: 'error', title: 'Errore pulizia' }); }
-    finally { setLoadingAction(null); }
-  };
-
-  const handlePopulate = async () => {
-    if (!(await requireManagerPin('ripristinare i dati demo'))) return;
-    setLoadingAction('populate');
-    try { await dbUtils.populateDemoData(); addToast({ type: 'success', title: 'Dati demo ripristinati!' }); }
-    catch { addToast({ type: 'error', title: 'Errore salvataggio' }); }
-    finally { setLoadingAction(null); }
-  };
-
   return (
     <div className="min-h-screen bg-charcoal text-white font-sans flex flex-col h-dvh overflow-hidden">
       {/* Intestazione: su telefono, dentro una sezione, 'indietro' torna all'elenco */}
@@ -628,7 +609,7 @@ export default function SettingsView() {
 
             {/* ===== SICUREZZA ===== */}
             {section === 'sicurezza' && (
-              <Card title="PIN responsabile" subtitle="Richiesto per azioni sensibili (svuota DB, cambio PIN, chiusure).">
+              <Card title="PIN responsabile" subtitle="Richiesto per azioni sensibili (liberare un tavolo, cambio PIN, operatori).">
                 <div className="space-y-2">
                   <div className="flex flex-col sm:flex-row items-stretch gap-2">
                     <input
@@ -859,11 +840,15 @@ export default function SettingsView() {
                                 <td key={day} className="py-2.5 text-center">
                                   <div className="flex flex-col items-center gap-0.5">
                                     <button
-                                      onClick={() => { handleToggleTurno(user.id, 'pranzo'); }}
+                                      onClick={() => void handleToggleTurno(user.id, 'pranzo', day)}
+                                      aria-label={`${user.name}, pranzo ${day.slice(8)}/${day.slice(5, 7)}`}
+                                      aria-pressed={p}
                                       className={`w-7 h-5 rounded text-[9px] font-black uppercase transition-all active:scale-90 ${p ? 'bg-gold text-black' : 'bg-surface border border-surface-light text-gray-600'}`}
                                     >P</button>
                                     <button
-                                      onClick={() => { handleToggleTurno(user.id, 'sera'); }}
+                                      onClick={() => void handleToggleTurno(user.id, 'sera', day)}
+                                      aria-label={`${user.name}, sera ${day.slice(8)}/${day.slice(5, 7)}`}
+                                      aria-pressed={s}
                                       className={`w-7 h-5 rounded text-[9px] font-black uppercase transition-all active:scale-90 ${s ? 'bg-blue-500 text-white' : 'bg-surface border border-surface-light text-gray-600'}`}
                                     >S</button>
                                   </div>
@@ -955,25 +940,6 @@ export default function SettingsView() {
                     <ArrowRight size={18} className="ml-auto text-gold shrink-0" />
                   </button>
                 </div>
-
-                <Card title="Database" subtitle="Operazioni di manutenzione sui dati del ristorante.">
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <button
-                      onClick={handleCleanup}
-                      disabled={loadingAction === 'cleanup'}
-                      className="flex-1 bg-surface-light/40 border border-red-500/30 text-red-400 py-3 rounded-xl font-bold text-xs text-center hover:bg-red-500/10 transition cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
-                    >
-                      <Trash2 size={16} /> {loadingAction === 'cleanup' ? 'Pulizia...' : 'Svuota Database'}
-                    </button>
-                    <button
-                      onClick={handlePopulate}
-                      disabled={loadingAction === 'populate'}
-                      className="flex-1 bg-surface-light/40 border border-emerald-500/30 text-emerald-400 py-3 rounded-xl font-bold text-xs text-center hover:bg-emerald-500/10 transition cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
-                    >
-                      <RotateCcw size={16} /> {loadingAction === 'populate' ? 'Ripristino...' : 'Ripristina Dati Demo'}
-                    </button>
-                  </div>
-                </Card>
 
                 <div className="border border-surface-light rounded-2xl p-5 bg-charcoal/40 flex items-center gap-3">
                   <Database size={18} className="text-gray-500 shrink-0" />
