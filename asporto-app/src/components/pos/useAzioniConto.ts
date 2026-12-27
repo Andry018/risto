@@ -12,10 +12,10 @@ import { baseDa, sottrai } from '../../lib/comanda';
 import { scontoToOrder, type Sconto } from '../../lib/sconto';
 import { splitAmount, subtractSaved } from '../../lib/splitByItems';
 import { comandaNotPrintedToast } from '../../lib/lanPrint';
+import { stampaComanda } from '../../lib/stampaComanda';
 import { useToast } from '../Toast';
 import { useConfirm } from '../ConfirmModal';
 import type { PagamentoPiatti } from './usePagamenti';
-import { stampaComanda } from './useStampaCassa';
 import type { Conto } from './useConto';
 
 const oraAdesso = () => new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });

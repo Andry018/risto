@@ -28,6 +28,8 @@ type ReceiptPrintJob = {
 type SalaPrintJob = {
   kind: 'sala';
   tableName: string;
+  orderTime?: string;
+  allergieNote?: string;
   items: CustomizedItem[];
   printerIp?: string;
   printerPort?: number;
@@ -119,10 +121,12 @@ export async function printReceiptViaAgent(
   }, agentUrl);
 }
 
-export async function printSalaViaAgent(items: CustomizedItem[], tableName: string, agentUrl: string, printerIp?: string, printerPort?: number): Promise<void> {
+export async function printSalaViaAgent(items: CustomizedItem[], tableName: string, agentUrl: string, printerIp?: string, printerPort?: number, orderTime?: string, allergieNote?: string): Promise<void> {
   await sendPrintJob({
     kind: 'sala',
     tableName,
+    orderTime,
+    allergieNote,
     items,
     printerIp,
     printerPort,

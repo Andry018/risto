@@ -57,6 +57,8 @@ Lingua del progetto: **italiano** (UI, commenti, commit).
 - **Tavoli divisi** (`src/lib/tavoliDivisi.ts`): un tavolo `RECTANGLE` si divide con la rpc `dividi_tavolo` (il 6 diventa 6A e nasce 6B) e si riunisce
   con `riunisci_tavolo`. Le metà sono righe normali di `tavoli`, riconoscibili da `nome_intero`: mai crearle, rinominarle o eliminarle a mano.
 - La comanda esce tutta insieme: le uscite dividono i piatti sul foglio, non sono invii separati.
+- **Fogli stampati**: il contenuto sta in `print-agent/fogli.js` (funzioni senza rete, con i test), l'invio alla stampante in `print-agent/index.js`. La cucina
+  lavora solo sui fogli: mai troncare un testo (allergie, piatti, note), va a capo. 48 caratteri per riga, 24 in grande. Cucina e sala escono con `stampaComanda()`.
 - IVA di default 10%.
 - `menu-lite.html` deve restare ES5 (niente `const`/arrow/template string/fetch): gira sui browser vecchi del Kindle.
 

@@ -8,7 +8,8 @@ import { RefreshCw, X } from 'lucide-react';
 import BillsHistoryModal from './BillsHistoryModal';
 import ChangelogModal from './ChangelogModal';
 import { staffLogout, getCurrentUser, requireManagerPin } from '../lib/staffAuth';
-import { printKitchenViaAgent, printSalaViaAgent, printPreContoViaAgent, printErrorMessage, comandaNotPrintedToast, isPrintQueued } from '../lib/lanPrint';
+import { stampaComanda } from '../lib/stampaComanda';
+import { printPreContoViaAgent, printErrorMessage, comandaNotPrintedToast, isPrintQueued } from '../lib/lanPrint';
 import { getPrintAgentUrl, getPrinterIp, getPrinterPort } from '../lib/printConfig';
 import { syncManager } from '../lib/OfflineSync';
 import { calculateItemPrice, roundCents } from '../lib/priceUtils';
@@ -166,26 +167,9 @@ export default function WaiterMobileView() {
     });
     if (!ok) return;
     setPrintBusy('comanda');
-    const salaCats = ['Bevande', 'Dolce', 'Dolci', 'Caffè e Liquori'];
-    const tableName = conto.nome;
-
-    // STAMPA = ristampa SEMPRE tutto il carrello (escluso Servizio/Coperto)
-    const itemsToPrint = conto.cart.filter(i => i.categoria !== 'Servizio');
-    const cucinaItems = itemsToPrint.filter(i => !salaCats.includes(i.categoria));
-    const salaItems = itemsToPrint.filter(i => salaCats.includes(i.categoria));
     try {
-      const orderTime = new Date().toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-      // Cucina e sala sempre tutte e due: se la prima non esce la seconda va provata lo stesso
-      const failed: string[] = [];
-      let reason: unknown;
-      if (cucinaItems.length > 0) {
-        await printKitchenViaAgent(cucinaItems, tableName, getPrintAgentUrl(), getPrinterIp(), getPrinterPort(), orderTime, conto.allergie || undefined)
-          .catch((e: unknown) => { failed.push('cucina'); reason = e; });
-      }
-      if (salaItems.length > 0) {
-        await printSalaViaAgent(salaItems, tableName, getPrintAgentUrl(), getPrinterIp(), getPrinterPort())
-          .catch((e: unknown) => { failed.push('sala'); reason = e; });
-      }
+      // STAMPA = ristampa SEMPRE tutto il carrello (escluso Servizio/Coperto)
+      const { failed, reason } = await stampaComanda(conto.cart, conto.nome, conto.allergie);
       if (failed.length > 0) throw reason;
       toast.addToast({
         type: 'success',
@@ -1058,22 +1042,9 @@ export default function WaiterMobileView() {
       }
 
       if (!skipPrint && printItems.length > 0) {
-        const orderTime = new Date().toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-        const salaCats = ['Bevande', 'Dolce', 'Dolci', 'Caffè e Liquori'];
-        const cucinaItems = printItems.filter(i => !salaCats.includes(i.categoria));
-        const salaItems = printItems.filter(i => salaCats.includes(i.categoria));
         const label = isUpdate ? `${selectedTable.nome} (AGGIUNTA)` : selectedTable.nome;
         // La cucina lavora solo sui fogli: se la comanda non esce bisogna saperlo subito.
-        const failed: string[] = [];
-        let reason: unknown;
-        if (cucinaItems.length > 0) {
-          await printKitchenViaAgent(cucinaItems, label, getPrintAgentUrl(), getPrinterIp(), getPrinterPort(), orderTime, selectedTable.allergie || undefined)
-            .catch((e: unknown) => { failed.push('cucina'); reason = e; });
-        }
-        if (salaItems.length > 0) {
-          await printSalaViaAgent(salaItems, label, getPrintAgentUrl(), getPrinterIp(), getPrinterPort())
-            .catch((e: unknown) => { failed.push('sala'); reason = e; });
-        }
+        const { failed, reason } = await stampaComanda(printItems, label, selectedTable.allergie);
         if (failed.length > 0) toast.addToast(comandaNotPrintedToast(failed, reason, 'Comanda salvata'));
       }
 

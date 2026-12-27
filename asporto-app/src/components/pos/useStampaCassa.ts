@@ -1,34 +1,15 @@
 import { useState } from 'react';
-import type { CustomizedItem, Ingredient } from '../../types/entities';
+import type { Ingredient } from '../../types/entities';
 import { dividiPerStampa } from '../../lib/comandaCassa';
 import { calculateItemPrice } from '../../lib/priceUtils';
 import { scontoLabel } from '../../lib/sconto';
-import { printKitchenViaAgent, printSalaViaAgent, printReceiptViaAgent, printErrorMessage, isPrintQueued } from '../../lib/lanPrint';
+import { printReceiptViaAgent, printErrorMessage, isPrintQueued } from '../../lib/lanPrint';
+import { stampaComanda } from '../../lib/stampaComanda';
 import { getPrintAgentUrl, getPrinterIp, getPrinterPort } from '../../lib/printConfig';
 import { useToast } from '../Toast';
 import { useConfirm } from '../ConfirmModal';
 import type { Ristampa } from './Scontrino';
 import type { Conto } from './useConto';
-
-const stampaCucina = (items: CustomizedItem[], tavolo: string, allergie: string) => {
-  const orderTime = new Date().toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  return printKitchenViaAgent(items, tavolo, getPrintAgentUrl(), getPrinterIp(), getPrinterPort(), orderTime, allergie || undefined);
-};
-const stampaSala = (items: CustomizedItem[], tavolo: string) =>
-  printSalaViaAgent(items, tavolo, getPrintAgentUrl(), getPrinterIp(), getPrinterPort());
-
-/**
- * Stampa i fogli di cucina e sala. Si provano sempre tutti e due, anche se il primo non esce:
- * `failed` dice quali non sono usciti.
- */
-export async function stampaComanda(items: CustomizedItem[], tavolo: string, allergie: string): Promise<{ failed: string[]; reason: unknown }> {
-  const { cucina, sala } = dividiPerStampa(items);
-  const failed: string[] = [];
-  let reason: unknown;
-  if (cucina.length > 0) await stampaCucina(cucina, tavolo, allergie).catch((e: unknown) => { failed.push('cucina'); reason = e; });
-  if (sala.length > 0) await stampaSala(sala, tavolo).catch((e: unknown) => { failed.push('sala'); reason = e; });
-  return { failed, reason };
-}
 
 /** Ricevuta e ristampe della Cassa. */
 export function useStampaCassa(conto: Conto, ingredients: Ingredient[], tableName: string | null) {
@@ -71,15 +52,11 @@ export function useStampaCassa(conto: Conto, ingredients: Ingredient[], tableNam
     if (items.length === 0) return;
     setPrintBusy('comanda');
     try {
-      if (kind === 'tutto') {
-        const { failed, reason } = await stampaComanda(items, tavolo, tableAllergie);
-        if (failed.length > 0) throw reason;
-        toast.addToast({ type: 'success', title: 'Comanda stampata', message: 'Cucina e sala inviate alla stampante LAN.', duration: 2500 });
-      } else {
-        if (kind === 'cucina') await stampaCucina(items, tavolo, tableAllergie);
-        else await stampaSala(items, tavolo);
-        toast.addToast({ type: 'success', title: 'Ristampata', message: `Comanda ${kind} inviata alla stampante.`, duration: 2500 });
-      }
+      const { failed, reason } = await stampaComanda(items, tavolo, tableAllergie);
+      if (failed.length > 0) throw reason;
+      toast.addToast(kind === 'tutto'
+        ? { type: 'success', title: 'Comanda stampata', message: 'Cucina e sala inviate alla stampante LAN.', duration: 2500 }
+        : { type: 'success', title: 'Ristampata', message: `Comanda ${kind} inviata alla stampante.`, duration: 2500 });
     } catch (error) {
       console.error('Print failed:', error);
       toast.addToast({

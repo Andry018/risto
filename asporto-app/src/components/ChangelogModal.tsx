@@ -16,6 +16,19 @@ interface ChangeEntry {
 
 const CHANGELOG: ChangeEntry[] = [
   {
+    version: '2.8.0',
+    date: '2026-12-28',
+    type: 'feature',
+    title: 'Fogli stampati più chiari e completi',
+    description: 'Comande, conti ed etichette non tagliano più niente: quello che non ci sta va a capo',
+    details: [
+      'Le allergie escono intere e in grande, anche sul foglio di sala dove ci sono i dolci',
+      'I nomi lunghi dei piatti si leggono per intero, in cucina e sul conto',
+      'Tavolo e ora in grande in alto; "AGGIUNTA" ha la sua riga',
+      'Pizza bianca o rossa si legge anche quando è scritta nelle note',
+    ],
+  },
+  {
     version: '2.7.0',
     date: '2026-12-28',
     type: 'feature',
