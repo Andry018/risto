@@ -23,6 +23,7 @@ import { PromptProvider } from './components/PromptModal';
 import { WakeLockManager } from './components/WakeLockManager';
 import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
 import PendingPrintsBar from './components/PendingPrintsBar';
+import AvvisiComande from './components/AvvisiComande';
 
 // Lazy load heavy admin/feature routes
 const AdminView = lazy(() => import('./components/AdminView'));
@@ -68,6 +69,7 @@ export default function App() {
         <WakeLockManager />
         <PwaUpdatePrompt />
         <PendingPrintsBar />
+        <AvvisiComande />
         <Suspense fallback={<LoadingFallback />}>
         <Routes>
           {/* Pubbliche: nessun login (il DB concede ad anon solo lettura menu ed etichette HACCP) */}

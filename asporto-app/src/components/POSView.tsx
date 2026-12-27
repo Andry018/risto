@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { requireManagerPin } from '../lib/staffAuth';
 import { supabase, IS_DEMO_MODE } from '../lib/supabase';
-import type { Order, Product, Ingredient, OrderCarrelloItem, CustomizedItem, MagazzinoArticolo } from '../types/entities';
+import type { Order, Pagamento, Product, Ingredient, OrderCarrelloItem, CustomizedItem, MagazzinoArticolo } from '../types/entities';
 import { newUniqueId } from '../lib/id';
 import { MOCK_PRODUCTS, MOCK_INGREDIENTS, MOCK_TABLES } from '../lib/MockData';
 import { ShoppingCart, Plus, Minus, Trash2, Search, CheckCircle, Calculator, Save, WifiOff, LayoutDashboard, Edit3, X, Users, Receipt, Printer, Sandwich, Pause, UtensilsCrossed, CreditCard, ChefHat, AlertTriangle } from 'lucide-react';
@@ -11,7 +11,6 @@ import CashPaymentModal from './CashPaymentModal';
 import CardPaymentModal from './CardPaymentModal';
 import PaymentChoiceModal from './PaymentChoiceModal';
 import BillReviewPanel from './BillReviewPanel';
-import type { PaymentResult } from '../lib/ecrAgent';
 import ProductCustomizationModal from './ProductCustomizationModal';
 import PaninoBuilderModal from './PaninoBuilderModal';
 import CustomItemModal from './CustomItemModal';
@@ -21,6 +20,7 @@ import { useRearScreen } from '../lib/rearScreen';
 import { calculateItemPrice, roundCents } from '../lib/priceUtils';
 import { getItemKey, qtyByKey, computePending } from '../lib/orderPending';
 import { giaPagato as sommaPagamenti, quotaRomana } from '../lib/conto';
+import { baseDa, riallinea, sottrai, type BaseComanda } from '../lib/comanda';
 import { applySconto, sameSconto, scontoFromOrder, scontoLabel, scontoToOrder, NESSUNO_SCONTO, type Sconto } from '../lib/sconto';
 import { applyItemSplit, splitAmount, subtractSaved, type ItemSelection } from '../lib/splitByItems';
 import { useToast } from './Toast';
@@ -97,6 +97,8 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
   const [cashPaymentOpen, setCashPaymentOpen] = useState(false);
   const [cashPaymentAmount, setCashPaymentAmount] = useState(0);
   const [cardPaymentOpen, setCardPaymentOpen] = useState(false);
+  /** Importo fissato all'apertura: se arrivano altri piatti mentre si paga, la carta non deve cambiare cifra */
+  const [cardPaymentTotal, setCardPaymentTotal] = useState(0);
   const [cardPaymentSplitParts, setCardPaymentSplitParts] = useState<number | undefined>(undefined);
 
   // Customization state
@@ -190,6 +192,12 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
   const cartRef = useRef<CustomizedItem[]>(cart);
   const scontoRef = useRef<Sconto>(sconto);
   const savedScontoRef = useRef<Sconto>(NESSUNO_SCONTO);
+  /** Il conto come l'ha il server (o come l'abbiamo appena salvato): i salvataggi mandano la differenza da qui */
+  const baseRef = useRef<BaseComanda | null>(null);
+  /** Cresce a ogni salvataggio: una lettura partita prima ha dati vecchi e non va applicata */
+  const versioneRef = useRef(0);
+  /** Un aggiornamento è arrivato mentre c'erano comande in coda: si rilegge appena sono partite */
+  const daRileggereRef = useRef(false);
   scontoRef.current = sconto;
   productsRef.current = products;
   ingredientsRef.current = ingredients;
@@ -201,7 +209,10 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
   }, [tableId, tableName]);
 
   useEffect(() => {
-    const handleSyncChange = () => setPendingSyncCount(syncManager.getPendingCount());
+    const handleSyncChange = () => {
+      setPendingSyncCount(syncManager.getPendingCount());
+      if (daRileggereRef.current) void fetchExistingOrderRef.current(false);
+    };
     window.addEventListener('sync-status-changed', handleSyncChange);
     return () => window.removeEventListener('sync-status-changed', handleSyncChange);
   }, []);
@@ -265,7 +276,11 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       return;
     }
     if (!supabase) return;
-    const { data: order } = await supabase
+    // Con comande ancora da spedire il server è indietro: rileggere adesso le farebbe sparire dallo schermo
+    if (!force && syncManager.comandaInCoda(tableName || '', activeOrderId)) { daRileggereRef.current = true; return; }
+    daRileggereRef.current = false;
+    const versione = versioneRef.current;
+    const { data: order, error: errLettura } = await supabase
       .from('ordini')
       .select('*')
       .eq('nome_cliente', tableName)
@@ -273,9 +288,13 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-    
+    // Senza risposta non si sa se il conto c'è: meglio tenere quello a schermo che mostrare un tavolo vuoto
+    if (errLettura && !force) return;
+    if (!force && versione !== versioneRef.current) { void fetchExistingOrderRef.current(false); return; }
+
     if (order) {
       setActiveOrderId(order.id);
+      baseRef.current = baseDa(order);
       const prods = productsRef.current;
       const ings = ingredientsRef.current;
       const mappedCart = (order.carrello || []).map((item: OrderCarrelloItem) => {
@@ -294,12 +313,11 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
         };
       });
       if (!force && hasUnsavedChanges()) {
-        toast.addToast({
-          type: 'info',
-          title: 'Modifiche non salvate',
-          message: "L'ordine è stato aggiornato da un altro dispositivo. Salva o ricarica per allinearti.",
-          duration: 5000,
-        });
+        // Entrano le modifiche dell'altro dispositivo, le nostre restano da inviare
+        setCart(riallinea(cartRef.current, savedItemQtysRef.current, mappedCart));
+        setSavedQtys(qtyByKey(mappedCart));
+        if (sameSconto(scontoRef.current, savedScontoRef.current)) loadSconto(scontoFromOrder(order), sommaPagamenti(order));
+        else { setSavedSconto(scontoFromOrder(order)); setGiaPagato(sommaPagamenti(order)); }
         return;
       }
       setCart(mappedCart);
@@ -310,6 +328,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       // Nessun ordine sul server: da un evento realtime (force=false) non sovrascrivere un carrello
       // con piatti non ancora inviati, altrimenti resterebbe solo la riga COPERTO.
       if (!force && hasUnsavedChanges()) return;
+      baseRef.current = null;
       loadSconto(NESSUNO_SCONTO);
       const { data: table } = await supabase.from('tavoli').select('clienti').eq('id', tableId).single();
       if (table) {
@@ -335,6 +354,9 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       setCurrentPortata('1');
     }
   }
+
+  const fetchExistingOrderRef = useRef(fetchExistingOrder);
+  fetchExistingOrderRef.current = fetchExistingOrder;
 
   useEffect(() => {
     void fetchProducts();
@@ -408,7 +430,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
             });
           }
           localUpdateRef.current = false;
-          void fetchExistingOrder(false);
+          void fetchExistingOrderRef.current(false);
         }
       )
       .subscribe();
@@ -437,7 +459,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
             }
             localUpdateRef.current = false;
             void fetchTableAllergie();
-            void fetchExistingOrder(false);
+            void fetchExistingOrderRef.current(false);
           }
         )
         .subscribe();
@@ -589,7 +611,8 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
   });
 
 
-  const handleFinishOrder = async () => {
+  /** `incassato` = soldi presi davvero: se il conto è cresciuto mentre si pagava, il server lo lascia aperto. */
+  const handleFinishOrder = async (incassato: { importo: number; metodo: Pagamento['metodo'] }) => {
     if (cart.length === 0 || finishingOrder) return;
 
     localUpdateRef.current = true;
@@ -622,16 +645,29 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       };
 
       if (activeOrderId) {
-        await syncManager.pushOrder({ ...orderData, id: activeOrderId });
+        versioneRef.current++;
+        await syncManager.pushOrder({ ...orderData, id: activeOrderId }, {
+          base: baseRef.current,
+          incasso: { ...incassato, id: newUniqueId(), at: new Date().toISOString(), solo_se_aperto: true },
+        });
+        if (syncManager.rimastoAperto(activeOrderId)) {
+          // L'avviso con quanto resta lo mostra AvvisiComande: qui si ricarica il conto vero
+          versioneRef.current++;
+          const { data } = await supabase!.from('ordini').select('*').eq('id', activeOrderId).eq('status', 'IN_ATTESA').maybeSingle();
+          if (data) resumeOrder(data as Order); else await fetchExistingOrder();
+          return;
+        }
       } else {
         await syncManager.pushOrder(orderData);
       }
       void fetchMagazzino();
 
       if (tableId) {
-        await syncManager.pushTableUpdate(tableId, { status: 'LIBERO', clienti: 0 });
+        await syncManager.pushTableUpdate(tableId, { status: 'LIBERO', clienti: 0 }, activeOrderId ?? undefined);
       }
 
+      baseRef.current = null;
+      versioneRef.current++;
       setActiveOrderId(null);
       setSavedQtys(new Map());
       rearScreen.pulse('paid', discountedTotal);
@@ -768,19 +804,24 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
         ...scontoToOrder(sconto),
       };
 
+      const salvato = () => {
+        baseRef.current = baseDa(orderData);
+        versioneRef.current++;
+        setSavedQtys(qtyByKey(cart));
+        setSavedSconto(sconto);
+      };
+      versioneRef.current++;
       if (isUpdate) {
-        await syncManager.pushOrder({ ...orderData, id: activeOrderId });
+        setActiveOrderId(await syncManager.pushOrder({ ...orderData, id: activeOrderId }, { base: baseRef.current }));
+        salvato();
       } else {
         // L'ordine appena creato diventa quello attivo: i salvataggi successivi lo aggiornano
         // invece di crearne un altro (e stampano solo le aggiunte).
         setActiveOrderId(await syncManager.pushOrder(orderData));
+        salvato();
         await syncManager.pushTableUpdate(tableId, { status: 'OCCUPATO' });
       }
       void fetchMagazzino();
-
-      // Update saved quantities after successful save
-      setSavedQtys(qtyByKey(cart));
-      setSavedSconto(sconto);
 
       // Print delta items if any
       if (printItems.length > 0) {
@@ -823,6 +864,8 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       if (tableName) await syncManager.deleteOpenOrders({ nome_cliente: tableName });
       if (activeOrderId) await syncManager.deleteOpenOrders({ id: activeOrderId });
       await syncManager.pushTableUpdate(tableId, { status: 'LIBERO', clienti: 0 });
+      baseRef.current = null;
+      versioneRef.current++;
       setActiveOrderId(null);
       setSavedQtys(new Map());
       setCart([]);
@@ -862,6 +905,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
 
   const resumeOrder = (order: Order) => {
     setActiveOrderId(order.id);
+    baseRef.current = baseDa(order);
     const prods = productsRef.current;
     const ings = ingredientsRef.current;
     const mappedCart = (order.carrello || []).map((item: OrderCarrelloItem) => {
@@ -933,7 +977,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
       };
 
       if (activeOrderId) {
-        await syncManager.pushOrder({ ...orderData, id: activeOrderId });
+        await syncManager.pushOrder({ ...orderData, id: activeOrderId }, { base: baseRef.current });
       } else {
         await syncManager.pushOrder(orderData);
       }
@@ -942,6 +986,8 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
         await syncManager.pushTableUpdate(tableId, { status: 'OCCUPATO' });
       }
 
+      baseRef.current = null;
+      versioneRef.current++;
       setActiveOrderId(null);
       setSavedQtys(new Map());
       setCart([]);
@@ -966,6 +1012,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
 
   const openCardPayment = (splitParts?: number) => {
     setCardPaymentSplitParts(splitParts);
+    setCardPaymentTotal(daIncassare);
     setCardPaymentOpen(true);
   };
 
@@ -1015,6 +1062,9 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
     localUpdateRef.current = true;
     try {
       const orario = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+      // Il carrello di adesso meno i pagati: mentre si pagava possono essere arrivati altri piatti
+      const restano = sottrai(cartRef.current, qtyByKey(pay.paid));
+      versioneRef.current++;
       await syncManager.pushOrder({
         nome_cliente: tableName || 'POS VENDITA',
         orario_ritiro: orario,
@@ -1022,20 +1072,25 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
         status: 'COMPLETATO' as const,
         carrello: cartToCarrello(pay.paid),
       });
-      const restTotale = splitAmount(pay.remaining, ingredients, discountRatio);
+      const restTotale = splitAmount(restano, ingredients, discountRatio);
       // Uno sconto in euro è già stato usato in parte: su ciò che resta vale solo la quota rimanente
       const restSconto: Sconto = scontoTipo === 'fisso'
-        ? { tipo: 'fisso', valore: roundCents(splitAmount(pay.remaining, ingredients) - restTotale) }
+        ? { tipo: 'fisso', valore: roundCents(splitAmount(restano, ingredients) - restTotale) }
         : sconto;
       if (activeOrderId) {
-        await syncManager.pushOrder({ id: activeOrderId, carrello: cartToCarrello(pay.remaining), totale: restTotale, ...scontoToOrder(restSconto) });
+        const resto = { carrello: cartToCarrello(restano), totale: restTotale, ...scontoToOrder(restSconto) };
+        await syncManager.pushOrder({ id: activeOrderId, ...resto }, { base: baseRef.current });
+        baseRef.current = baseDa({ nome_cliente: baseRef.current?.nome_cliente, ...resto });
       } else {
-        setActiveOrderId(await syncManager.pushOrder({
+        const resto = {
           nome_cliente: tableName || 'POS VENDITA', orario_ritiro: orario, totale: restTotale,
-          status: 'IN_ATTESA' as const, carrello: cartToCarrello(pay.remaining), ...scontoToOrder(restSconto),
-        }));
+          status: 'IN_ATTESA' as const, carrello: cartToCarrello(restano), ...scontoToOrder(restSconto),
+        };
+        setActiveOrderId(await syncManager.pushOrder(resto));
+        baseRef.current = baseDa(resto);
       }
-      setCart(pay.remaining);
+      versioneRef.current++;
+      setCart(restano);
       loadSconto(restSconto);
       setSavedQtys(subtractSaved(savedItemQtysRef.current, pay.paid));
       setItemSelection({});
@@ -1050,13 +1105,13 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
     }
   };
 
-  const handleCardAllPaid = (_results: PaymentResult[]) => {
+  const handleCardAllPaid = () => {
     setCardPaymentOpen(false);
     setCardPaymentSplitParts(undefined);
     setSplitResult(null);
     setIsSplitModalOpen(false);
     if (itemSplitPaying) { void finishItemSplit(); return; }
-    void handleFinishOrder();
+    void handleFinishOrder({ importo: cardPaymentTotal, metodo: 'carta' });
   };
 
   const categoryDefs: { label: string; match: string[] }[] = [
@@ -1858,12 +1913,13 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
             toast.addToast({ type: 'success', title: `Quota pagata: €${cashPaymentAmount.toFixed(2)}`, message: mancano === 1 ? 'Manca l\'ultima.' : `Ne mancano ${mancano}.`, duration: 3000 });
             return;
           }
+          const importo = roundCents((quoteContanti === 1 ? incassatoQuote : 0) + cashPaymentAmount);
           setQuoteContanti(0);
-          setCashPaymentOpen(false); if (itemSplitPaying) void finishItemSplit(); else void handleFinishOrder(); }}
+          setCashPaymentOpen(false); if (itemSplitPaying) void finishItemSplit(); else void handleFinishOrder({ importo, metodo: 'contanti' }); }}
       />
       <CardPaymentModal
         open={cardPaymentOpen}
-        totalAmount={itemSplitPaying ? itemSplitPaying.amount : daIncassare}
+        totalAmount={itemSplitPaying ? itemSplitPaying.amount : cardPaymentTotal}
         splitParts={cardPaymentSplitParts}
         label={tableName || 'POS'}
         fiscalItems={(itemSplitPaying ? itemSplitPaying.paid : cart).map(item => ({

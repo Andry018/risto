@@ -6,6 +6,8 @@ let hang = false;
 
 vi.mock('../supabase', () => ({
   supabase: {
+    // DB senza salva_comanda: qui si prova la coda con le scritture semplici
+    rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'non trovata' } }),
     from: () => ({
       upsert: (rows: Record<string, unknown>[]) => hang
         ? new Promise(() => { /* connessione appesa: non risponde mai */ })

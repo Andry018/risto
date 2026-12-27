@@ -29,6 +29,8 @@ function filtro(table: string, op: string, data: Row) {
 
 vi.mock('../supabase', () => ({
   supabase: {
+    // DB senza salva_comanda: qui si prova la coda con le scritture semplici
+    rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'non trovata' } }),
     from: (table: string) => ({
       upsert: async ([row]: Row[]) => {
         chiamate++;

@@ -41,6 +41,9 @@ Lingua del progetto: **italiano** (UI, commenti, commit).
   non metterle nelle dipendenze (rubava il focus agli input a ogni tasto).
 - **Offline-first**: scritture su ordini/tavoli tramite `syncManager.pushOrder()` / `pushTableUpdate()`, non Supabase diretto.
   Ogni INSERT ha un `id` UUID generato dal client (idempotenza).
+- **Più dispositivi sullo stesso tavolo**: chi modifica un ordine passa sempre a `pushOrder` la `base` (`baseDa(ordine)`, il conto da cui è
+  partito): il server applica solo la differenza (`salva_comanda`). I soldi presi vanno in `incasso`, e il tavolo si libera con
+  `pushTableUpdate(…, soloSeChiuso)`: se il conto è cresciuto nel frattempo resta aperto. A schermo si usa `riallinea()`, mai sostituire il carrello.
 - **Realtime**: canali Supabase con cleanup nel `return` dell'`useEffect`. Un evento generato dalla propria scrittura
   torna indietro: i reload da realtime non devono sovrascrivere un carrello con modifiche non salvate
   (`skipIfDirty` / `force=false` + `hasUnsavedChanges()`), altrimenti si perdono righe (es. il COPERTO).

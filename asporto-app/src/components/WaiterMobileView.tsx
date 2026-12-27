@@ -16,7 +16,8 @@ import { giaPagato } from '../lib/conto';
 import { conCoperti, COPERTO } from '../lib/coperti';
 import { durataBreve, minutiDa } from '../lib/tableStatus';
 import { euro } from './sala/ui';
-import { applySconto, scontoFromOrder, scontoLabel, NESSUNO_SCONTO, type Sconto } from '../lib/sconto';
+import { baseDa, nonInviati, riallinea, type BaseComanda } from '../lib/comanda';
+import { applySconto, scontoFromOrder, scontoLabel, scontoToOrder, NESSUNO_SCONTO, type Sconto } from '../lib/sconto';
 import { getItemKey, qtyByKey, computePending } from '../lib/orderPending';
 import ProductCustomizationModal from './ProductCustomizationModal';
 import { useToast } from './Toast';
@@ -69,6 +70,10 @@ interface DaStampare { nome: string; coperti: number; allergie: string; cart: Cu
 
 type FoglioAperto = { tipo: 'azioni' | 'coperti' | 'allergie' | 'sposta' | 'storico'; id: string } | { tipo: 'apri'; id: string; coperti: number; prenotazione?: Reservation };
 
+/** Comanda lasciata a metà. `inviati` = quantità già sul conto quando è stata messa da parte: riaprendola si
+ *  capisce cosa è davvero nuovo, anche se nel frattempo il conto è cambiato. */
+interface Bozza { cart: CustomizedItem[]; covers: number; inviati: Map<string, number> }
+
 export default function WaiterMobileView() {
   const navigate = useNavigate();
   const [tables, setTables] = useState<Tavolo[]>([]);
@@ -95,7 +100,7 @@ export default function WaiterMobileView() {
   const [tableApertura, setTableApertura] = useState<Record<string, string>>({});
   const [transferBusy, setTransferBusy] = useState(false);
   const currentUser = getCurrentUser();
-  const [tableDrafts, setTableDrafts] = useState<Record<string, { cart: CustomizedItem[]; covers: number }>>({});
+  const [tableDrafts, setTableDrafts] = useState<Record<string, Bozza>>({});
   const [conti, setConti] = useState<Record<string, ContoTavolo>>({});
   const [paninoModalOpen, setPaninoModalOpen] = useState(false);
   const [customItemModalOpen, setCustomItemModalOpen] = useState(false);
@@ -124,7 +129,10 @@ export default function WaiterMobileView() {
   const lastMenuFetchRef = useRef(0);
 
   useEffect(() => {
-    const handleSyncChange = () => setPendingSyncCount(syncManager.getPendingCount());
+    const handleSyncChange = () => {
+      setPendingSyncCount(syncManager.getPendingCount());
+      if (daRileggereRef.current && selectedTableRef.current) void loadOpenOrderForTableRef.current(selectedTableRef.current, { skipIfDirty: true });
+    };
     window.addEventListener('sync-status-changed', handleSyncChange);
     return () => window.removeEventListener('sync-status-changed', handleSyncChange);
   }, []);
@@ -267,6 +275,14 @@ export default function WaiterMobileView() {
   const [savedQtys, setSavedQtysState] = useState<Map<string, number>>(new Map());
   const setSavedQtys = (m: Map<string, number>) => { savedItemQtysRef.current = m; setSavedQtysState(m); };
   const cartRef = useRef<CustomizedItem[]>(cart);
+  /** Il conto come l'ha il server (o come l'abbiamo appena salvato): i salvataggi mandano la differenza da qui */
+  const baseRef = useRef<BaseComanda | null>(null);
+  /** Cresce a ogni salvataggio: una lettura partita prima ha dati vecchi e non va applicata */
+  const versioneRef = useRef(0);
+  /** Un aggiornamento è arrivato mentre c'erano comande in coda: si rilegge appena sono partite */
+  const daRileggereRef = useRef(false);
+  /** Tavolo che stiamo chiudendo noi: i piatti non inviati sono già stati segnalati nella conferma */
+  const chiudendoRef = useRef<string | null>(null);
   /** Numero dell'ultima lettura dei tavoli partita */
   const letturaRef = useRef(0);
 
@@ -277,15 +293,19 @@ export default function WaiterMobileView() {
 
   /**
    * Carica ordine IN_ATTESA dal DB e aggiorna carrello (anche da eventi Realtime).
-   * keepCart: aggiorna solo id ordine e quantità già salvate, lasciando il carrello corrente
-   * (bozza ripristinata): senza, il salvataggio successivo creerebbe un ordine duplicato.
+   * keepCart: bozza ripristinata. Con modifiche non inviate il carrello non si sostituisce mai: ci entra
+   * quello che hanno cambiato gli altri e il resto rimane da inviare.
    */
   async function loadOpenOrderForTable(table: Tavolo, opts: { keepCart?: boolean; skipIfDirty?: boolean } = {}): Promise<boolean> {
     if (IS_DEMO_MODE || !supabase) return false;
+    // Con comande ancora da spedire il server è indietro: rileggere adesso le farebbe sparire dallo schermo
+    if (opts.skipIfDirty && syncManager.comandaInCoda(table.nome)) { daRileggereRef.current = true; return true; }
+    daRileggereRef.current = false;
+    const versione = versioneRef.current;
     const prods = productsRef.current;
     const ings = ingredientsRef.current;
 
-    const { data } = await supabase
+    const { data, error: errLettura } = await supabase
       .from('ordini')
       .select('*')
       .eq('nome_cliente', table.nome)
@@ -297,23 +317,20 @@ export default function WaiterMobileView() {
     // Se nel frattempo l'utente ha selezionato un altro tavolo, non applicare questo risultato:
     // eviterebbe di popolare il carrello con i dati del tavolo sbagliato.
     if (selectedTableRef.current?.id !== table.id) return false;
+    // Senza risposta non si sa se il conto c'è: si tiene quello a schermo
+    if (errLettura && (opts.skipIfDirty || opts.keepCart)) return true;
+    if (opts.skipIfDirty && versione !== versioneRef.current) return loadOpenOrderForTable(table, opts);
 
     if (data) {
       setActiveOrderId(data.id);
+      baseRef.current = baseDa(data);
       const mappedCart = carrelloDaOrdine(data.carrello, prods, ings);
-      if (opts.skipIfDirty && hasUnsavedChanges()) {
-        toast.addToast({
-          type: 'info',
-          title: 'Modifiche non salvate',
-          message: "L'ordine è stato aggiornato altrove. Salva o riapri il tavolo per allinearti.",
-          duration: 5000,
-        });
-        return true;
-      }
+      const daInviare = opts.keepCart || (opts.skipIfDirty && hasUnsavedChanges());
+      if (daInviare) setCart(riallinea(cartRef.current, savedItemQtysRef.current, mappedCart));
       setSavedQtys(qtyByKey(mappedCart));
       setSconto(scontoFromOrder(data));
       setPagato(giaPagato(data));
-      if (opts.keepCart) return true;
+      if (daInviare) return true;
       setCart(mappedCart);
       setActiveTab('RIEPILOGO');
       return true;
@@ -323,6 +340,9 @@ export default function WaiterMobileView() {
       // il salvataggio di stato/coperti genera un evento su `tavoli` mentre il carrello contiene solo
       // la riga COPERTO appena aggiunta (che altrimenti sparirebbe e mancherebbe nel pre-conto).
       if (opts.skipIfDirty && hasUnsavedChanges()) return false;
+      // Bozza di un conto che non c'è più: quello che era già stato inviato è già stato pagato
+      if (opts.keepCart) setCart(nonInviati(cartRef.current, savedItemQtysRef.current));
+      baseRef.current = null;
       setActiveOrderId(null);
       setSavedQtys(new Map());
       setSconto(NESSUNO_SCONTO);
@@ -333,6 +353,9 @@ export default function WaiterMobileView() {
       return false;
     }
   }
+
+  const loadOpenOrderForTableRef = useRef(loadOpenOrderForTable);
+  loadOpenOrderForTableRef.current = loadOpenOrderForTable;
 
   /** true se il carrello differisce dall'ultimo salvataggio (stesse chiavi del delta di stampa) */
   function hasUnsavedChanges(): boolean {
@@ -349,11 +372,20 @@ export default function WaiterMobileView() {
     return false;
   }
 
+  /** Il conto è stato chiuso da un altro dispositivo: i piatti non ancora inviati restano come bozza sul tavolo. */
+  function mettiDaParte(t: Tavolo) {
+    if (chiudendoRef.current === t.id) return;
+    const restano = nonInviati(cartRef.current, savedItemQtysRef.current);
+    if (!restano.some(i => i.categoria !== 'Servizio')) return;
+    setTableDrafts(prev => ({ ...prev, [t.id]: { cart: restano, covers: t.clienti || 2, inviati: new Map() } }));
+    toast.addToast({ type: 'warning', title: 'Piatti non inviati', message: `Restano in bozza su ${t.nome}: riaprilo per inviarli.`, duration: 10000 });
+  }
+
   /** Torna alla mappa: bozza solo se ci sono modifiche non salvate, altrimenti niente (e via bozze vecchie) */
   function leaveTable() {
     if (!selectedTable) return;
     if (cart.length > 0 && hasUnsavedChanges()) {
-      saveDraft(selectedTable.id, cart, selectedTable.clienti || 2);
+      saveDraft(selectedTable.id, cart, selectedTable.clienti || 2, savedItemQtysRef.current);
     } else {
       clearDraft(selectedTable.id);
     }
@@ -498,6 +530,7 @@ export default function WaiterMobileView() {
                 message: `Il conto del ${t.nome} è stato chiuso dal POS`,
                 duration: 4000,
               });
+              mettiDaParte(t);
               setSelectedTable(null);
               return;
             }
@@ -511,7 +544,7 @@ export default function WaiterMobileView() {
           localUpdateOrdiniRef.current = false;
           const cur = selectedTableRef.current;
           if (cur?.id === t.id && cur.status === 'OCCUPATO') {
-            void loadOpenOrderForTable(cur, { skipIfDirty: true });
+            void loadOpenOrderForTableRef.current(cur, { skipIfDirty: true });
           }
         }
       )
@@ -537,13 +570,14 @@ export default function WaiterMobileView() {
               message: `${t.nome} è stato liberato dalla cassa`,
               duration: 4000,
             });
+            mettiDaParte(t);
             setSelectedTable(null);
             return;
           }
           localUpdateTavoliRef.current = false;
           const merged = { ...t, ...row } as Tavolo;
           setSelectedTable((prev) => (prev && prev.id === row.id ? { ...prev, ...row } as Tavolo : prev));
-          void loadOpenOrderForTable(merged, { skipIfDirty: true });
+          void loadOpenOrderForTableRef.current(merged, { skipIfDirty: true });
         }
       )
       .subscribe();
@@ -554,9 +588,9 @@ export default function WaiterMobileView() {
     };
   }, [selectedTable?.id, selectedTable?.nome, selectedTable?.status, toast]);
 
-  const saveDraft = useCallback((tableId: string, cartItems: CustomizedItem[], covers: number) => {
+  const saveDraft = useCallback((tableId: string, cartItems: CustomizedItem[], covers: number, inviati: Map<string, number>) => {
     if (cartItems.length > 0) {
-      setTableDrafts(prev => ({ ...prev, [tableId]: { cart: cartItems, covers } }));
+      setTableDrafts(prev => ({ ...prev, [tableId]: { cart: cartItems, covers, inviati } }));
     }
   }, []);
 
@@ -576,9 +610,13 @@ export default function WaiterMobileView() {
     // Restore draft for any table status
     if (draft && draft.cart.length > 0) {
       setSelectedTable(table);
-      setCart(draft.cart);
+      const libero = table.status === 'LIBERO';
+      const righe = libero ? nonInviati(draft.cart, draft.inviati) : draft.cart;
+      cartRef.current = righe;
+      setCart(righe);
+      baseRef.current = null;
       setActiveOrderId(null);
-      setSavedQtys(new Map());
+      setSavedQtys(libero ? new Map() : draft.inviati);
       setActiveTab('RIEPILOGO');
       clearDraft(table.id);
       // Se il tavolo ha già un ordine salvato, recupera id e quantità salvate senza toccare la bozza:
@@ -601,6 +639,7 @@ export default function WaiterMobileView() {
 
     setSelectedTable(table);
     setCart([]);
+    baseRef.current = null;
     setActiveOrderId(null);
     setSavedQtys(new Map());
     setActiveTab('RIEPILOGO');
@@ -644,8 +683,11 @@ export default function WaiterMobileView() {
     });
     if (!ok) return;
 
-    if (!IS_DEMO_MODE) await syncManager.closeTableOrders(table.nome);
-    await svuotaTavolo(table);
+    chiudendoRef.current = table.id;
+    try {
+      if (!IS_DEMO_MODE) await syncManager.closeTableOrders(table.nome);
+      await svuotaTavolo(table);
+    } finally { chiudendoRef.current = null; }
     toast.addToast({ type: 'success', title: 'Conto chiuso', message: `${table.nome} è di nuovo libero.`, duration: 2500 });
   };
 
@@ -678,8 +720,11 @@ export default function WaiterMobileView() {
       destructive: true,
     });
     if (!ok) return;
-    if (!IS_DEMO_MODE) await syncManager.deleteOpenOrders({ nome_cliente: table.nome });
-    await svuotaTavolo(table);
+    chiudendoRef.current = table.id;
+    try {
+      if (!IS_DEMO_MODE) await syncManager.deleteOpenOrders({ nome_cliente: table.nome });
+      await svuotaTavolo(table);
+    } finally { chiudendoRef.current = null; }
     toast.addToast({ type: 'success', title: 'Tavolo liberato', message: `${table.nome}: comanda cancellata.`, duration: 2500 });
   };
 
@@ -698,12 +743,14 @@ export default function WaiterMobileView() {
         const prezzo = products.find(p => p.nome === COPERTO)?.prezzo ?? 0;
         localUpdateOrdiniRef.current = true;
         const dati = conCoperti(data, coperti, prezzo);
-        await syncManager.pushOrder({ id: data.id, ...dati });
+        await syncManager.pushOrder({ id: data.id, ...dati }, { base: baseDa(data) });
         setConti(prev => prev[table.nome] ? { ...prev, [table.nome]: { ...prev[table.nome], totale: dati.totale } } : prev);
         // La riga coperto è già salvata: non deve risultare "da inviare"
         if (selectedTable?.id === table.id) {
           const riga = cart.find(i => i.nome === COPERTO);
           if (riga) setSavedQtys(new Map(savedItemQtysRef.current).set(getItemKey(riga), coperti));
+          if (baseRef.current) baseRef.current = { ...baseRef.current, carrello: conCoperti(baseRef.current, coperti, prezzo).carrello };
+          versioneRef.current++;
         }
       }
       localUpdateTavoliRef.current = true;
@@ -711,7 +758,7 @@ export default function WaiterMobileView() {
     }
     const aggiorna = (righe: CustomizedItem[]) => righe.map(i => i.nome === COPERTO ? { ...i, quantity: coperti } : i);
     setTables(prev => prev.map(t => t.id === table.id ? { ...t, clienti: coperti } : t));
-    setTableDrafts(prev => prev[table.id] ? { ...prev, [table.id]: { cart: aggiorna(prev[table.id].cart), covers: coperti } } : prev);
+    setTableDrafts(prev => prev[table.id] ? { ...prev, [table.id]: { ...prev[table.id], cart: aggiorna(prev[table.id].cart), covers: coperti } } : prev);
     if (selectedTable?.id === table.id) {
       setCart(aggiorna);
       setSelectedTable(prev => prev && { ...prev, clienti: coperti });
@@ -727,6 +774,7 @@ export default function WaiterMobileView() {
     setFoglio(null);
     setTables(prev => prev.map(t => t.id === table.id ? updatedTable : t));
     setSelectedTable(updatedTable);
+    baseRef.current = null;
     setActiveOrderId(null);
     setSavedQtys(new Map());
     setCurrentPortata('1');
@@ -755,14 +803,14 @@ export default function WaiterMobileView() {
       if (!IS_DEMO_MODE && supabase) {
         const { data: orders } = await supabase
           .from('ordini')
-          .select('id')
+          .select('*')
           .eq('nome_cliente', from.nome)
           .eq('status', 'IN_ATTESA');
         localUpdateOrdiniRef.current = true;
         localUpdateTavoliRef.current = true;
         if (orders && orders.length > 0) {
           for (const order of orders) {
-            await syncManager.pushOrder({ id: order.id, nome_cliente: to.nome });
+            await syncManager.pushOrder({ id: order.id, nome_cliente: to.nome }, { base: baseDa(order) });
           }
           movedOrders = orders.length;
         }
@@ -969,13 +1017,21 @@ export default function WaiterMobileView() {
         }),
       };
 
+      const salvato = () => {
+        baseRef.current = baseDa({ ...orderData, ...scontoToOrder(sconto) });
+        versioneRef.current++;
+        setSavedQtys(qtyByKey(cart));
+      };
+      versioneRef.current++;
       if (isUpdate) {
-        await syncManager.pushOrder({ ...orderData, id: activeOrderId });
+        setActiveOrderId(await syncManager.pushOrder({ ...orderData, id: activeOrderId }, { base: baseRef.current }));
+        salvato();
       } else {
         const nowISO = new Date().toISOString();
         // Da qui in poi i salvataggi aggiornano QUESTO ordine (senza, il secondo AGGIORNA creava un
         // ordine duplicato e ristampava tutta la comanda se l'evento realtime non era ancora arrivato)
         setActiveOrderId(await syncManager.pushOrder(orderData));
+        salvato();
         localUpdateTavoliRef.current = true;
         const newNote = setAperturaInNote(selectedTable.note, nowISO);
         await syncManager.pushTableUpdate(selectedTable.id, { status: 'OCCUPATO', note: newNote });
@@ -983,8 +1039,6 @@ export default function WaiterMobileView() {
         setTables(prev => prev.map(t => t.id === selectedTable.id ? { ...t, note: newNote } : t));
         setSelectedTable(prev => prev ? { ...prev, note: newNote } : prev);
       }
-
-      setSavedQtys(qtyByKey(cart));
 
       if (!skipPrint && printItems.length > 0) {
         const orderTime = new Date().toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });

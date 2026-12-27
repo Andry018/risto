@@ -4,6 +4,7 @@ import { syncManager } from '../lib/OfflineSync';
 import { toLocalISODate } from '../lib/dateUtils';
 import { MOCK_TABLES } from '../lib/MockData';
 import type { Order, Reservation, Tavolo } from '../types/entities';
+import { baseDa, type Incasso } from '../lib/comanda';
 
 interface Dati { tavoli: Tavolo[]; prenotazioni: Reservation[]; ordini: Order[] }
 
@@ -65,16 +66,17 @@ export function useSala() {
     return syncManager.overlay(dati.tavoli, dati.ordini);
   }, [dati, versioneCoda]);
 
-  const salvaTavolo = useCallback((id: string, updates: Partial<Tavolo>) => {
+  const salvaTavolo = useCallback((id: string, updates: Partial<Tavolo>, soloSeChiuso?: string) => {
     ultimaRichiesta.current++;   // una lettura già partita ha dati vecchi
     setDati(prev => ({ ...prev, tavoli: prev.tavoli.map(t => (t.id === id ? { ...t, ...updates } : t)) }));
-    if (!IS_DEMO_MODE) void syncManager.pushTableUpdate(id, updates);
+    if (!IS_DEMO_MODE) void syncManager.pushTableUpdate(id, updates, soloSeChiuso);
   }, []);
 
-  const salvaOrdine = useCallback((id: string, updates: Partial<Order>) => {
+  /** `ordine` = il conto come si vedeva a schermo: il server applica solo quello che cambia rispetto a lui */
+  const salvaOrdine = useCallback((ordine: Order, updates: Partial<Order>, incasso?: Incasso) => {
     ultimaRichiesta.current++;
-    setDati(prev => ({ ...prev, ordini: prev.ordini.map(o => (o.id === id ? { ...o, ...updates } : o)) }));
-    if (!IS_DEMO_MODE) void syncManager.pushOrder({ id, ...updates });
+    setDati(prev => ({ ...prev, ordini: prev.ordini.map(o => (o.id === ordine.id ? { ...o, ...updates } : o)) }));
+    if (!IS_DEMO_MODE) void syncManager.pushOrder({ id: ordine.id, ...updates }, { base: baseDa(ordine), incasso });
   }, []);
 
   const eliminaOrdini = useCallback((target: { id: string } | { nome_cliente: string }) => {

@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import type { Order, Tavolo } from '../types/entities';
 import { newUniqueId } from './id';
+import type { BaseComanda, Incasso } from './comanda';
 
 const QUEUE_KEY = 'risto_pending_sync';
 
@@ -12,8 +13,23 @@ export interface PendingOrder {
   type: 'INSERT' | 'UPDATE_ORDER' | 'TABLE_UPDATE' | 'CLOSE_ORDERS' | 'DELETE_ORDERS';
   tableId?: string;
   tableUpdates?: Partial<Tavolo>;
+  /** UPDATE_ORDER: conto da cui si è partiti. Con questo il server unisce le modifiche invece di riscrivere */
+  base?: BaseComanda;
+  incasso?: Incasso;
+  /** TABLE_UPDATE che libera il tavolo: vale solo se quest'ordine si è chiuso davvero */
+  soloSeChiuso?: string;
   attempts?: number;
 }
+
+/** Risposta di `salva_comanda` (vedi la migrazione per il significato degli esiti) */
+export interface EsitoComanda {
+  id: string;
+  esito: 'ok' | 'unito' | 'resta_aperto' | 'resto' | 'gia_chiuso' | 'dopo_chiusura';
+  nome: string;
+  importo?: number;
+  resta?: number;
+}
+export const ESITO_COMANDA_EVENT = 'risto-esito-comanda';
 
 /** Oltre questo tempo la richiesta si considera persa: senza limite una connessione "appesa"
  *  (Wi-Fi che cade a metà) bloccava la coda e lasciava il tasto Salva in attesa per sempre. */
@@ -42,6 +58,7 @@ function esitoFrom(error: { code?: string } | null): Esito {
 
 /** true se `b` riguarda gli stessi dati di `a` e quindi non può essere scritto prima di lui. */
 function dipendeDa(a: PendingOrder, b: PendingOrder): boolean {
+  if (b.soloSeChiuso && a.data.id === b.soloSeChiuso) return true;
   if (a.type === 'TABLE_UPDATE' || b.type === 'TABLE_UPDATE') return a.type === b.type && a.tableId === b.tableId;
   if (a.data.id && b.data.id) return a.data.id === b.data.id;
   // Almeno uno dei due agisce per nome del tavolo: se un nome manca, nel dubbio si aspetta
@@ -59,6 +76,10 @@ class OfflineSync {
   /** Serializza le drain così un secondo push aspetta il primo (evita UPDATE perso mentre isSyncing era true). */
   private drainTail: Promise<void> = Promise.resolve();
   private queueBusy = false;
+  /** Conti che dovevano chiudersi ma sono rimasti aperti: il loro tavolo non va liberato */
+  private rimastiAperti = new Set<string>();
+  /** id chiesto → id vero, quando la comanda è finita su un conto che c'era già */
+  private idVeri = new Map<string, string>();
 
   constructor() {
     this.loadQueue();
@@ -101,6 +122,37 @@ class OfflineSync {
     }
   }
 
+  /** Salvataggio che non cancella le modifiche degli altri. null = funzione non ancora nel DB
+   *  (migrazione in ritardo): si scrive come prima. */
+  private async salvaComanda(item: PendingOrder): Promise<Esito | null> {
+    const { pagamenti, ...ordine } = item.data;
+    void pagamenti;   // i pagamenti si aggiungono uno alla volta (incasso), mai riscritti
+    const { data, error } = await withTimeout(supabase!.rpc('salva_comanda', {
+      p_op: item.id, p_ordine: ordine, p_base: item.base ?? null, p_incasso: item.incasso ?? null, p_nuovo: item.type === 'INSERT',
+    }));
+    if (error?.code === 'PGRST202') return null;
+    if (error) { console.error('Supabase Sync Error (salva_comanda):', error); return esitoFrom(error); }
+    this.applicaEsito(item, data as EsitoComanda);
+    return 'ok';
+  }
+
+  private applicaEsito(item: PendingOrder, r: EsitoComanda) {
+    const chiesto = item.data.id as string;
+    if (r.id !== chiesto) {
+      this.idVeri.set(chiesto, r.id);
+      for (const q of this.queue) {
+        if (q === item) continue;
+        if (q.data.id === chiesto) q.data = { ...q.data, id: r.id };
+        if (q.soloSeChiuso === chiesto) q.soloSeChiuso = r.id;
+      }
+    }
+    for (const id of [chiesto, r.id]) {
+      if (r.esito === 'resta_aperto') this.rimastiAperti.add(id); else this.rimastiAperti.delete(id);
+    }
+    if (r.esito === 'resta_aperto') this.queue = this.queue.filter(q => q.soloSeChiuso !== r.id && q.soloSeChiuso !== chiesto);
+    if (r.esito !== 'ok') window.dispatchEvent(new CustomEvent<EsitoComanda>(ESITO_COMANDA_EVENT, { detail: r }));
+  }
+
   private async write(item: PendingOrder): Promise<Esito> {
     if (!supabase) return 'rete';
     try {
@@ -108,6 +160,14 @@ class OfflineSync {
         const { error } = await withTimeout(supabase.from('tavoli').update(item.tableUpdates!).eq('id', item.tableId!));
         if (error) console.error('Supabase Sync Error (update tavolo):', error);
         return esitoFrom(error);
+      }
+      // Gli asporti e le vendite già chiuse non si uniscono a niente: restano scritture semplici
+      const unibile = item.type === 'INSERT'
+        ? item.data.status === 'IN_ATTESA' && !item.data.tipo
+        : item.type === 'UPDATE_ORDER' && !!item.base;
+      if (unibile) {
+        const esito = await this.salvaComanda(item);
+        if (esito) return esito;
       }
       if (item.type === 'INSERT') {
         // upsert (non insert) sull'id generato client-side: se un retry ripete questo insert
@@ -181,7 +241,7 @@ class OfflineSync {
 
   /** Accoda insert/update di un ordine. Restituisce l'id dell'ordine (quello nuovo per gli insert):
    *  chi chiama DEVE usarlo come ordine attivo, altrimenti il salvataggio successivo crea un duplicato. */
-  public async pushOrder(orderData: Partial<Order>): Promise<string> {
+  public async pushOrder(orderData: Partial<Order>, opts: { base?: BaseComanda | null; incasso?: Incasso } = {}): Promise<string> {
     // Un ordine nuovo riceve subito un id stabile: se il push va in retry (timeout di rete con
     // esito reale ambiguo), l'upsert in drainQueue userà lo stesso id invece di creare un duplicato.
     const isInsert = !orderData.id;
@@ -189,21 +249,37 @@ class OfflineSync {
       id: typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Math.random().toString(36).substring(2, 11),
       data: isInsert ? { ...orderData, id: newUniqueId() } : orderData,
       type: isInsert ? 'INSERT' : 'UPDATE_ORDER',
+      ...(opts.base ? { base: opts.base } : {}),
+      ...(opts.incasso ? { incasso: opts.incasso } : {}),
     };
     this.queue.push(pending);
     this.saveQueue();
     this.drainTail = this.drainTail.then(() => this.drainQueue());
     await this.drainTail;
-    return pending.data.id as string;
+    const id = pending.data.id as string;
+    return this.idVeri.get(id) ?? id;
   }
 
-  public async pushTableUpdate(tableId: string, updates: Partial<Tavolo>) {
+  /** true se la chiusura di questo conto è stata fermata perché nel frattempo era cresciuto */
+  public rimastoAperto(id: string): boolean {
+    return this.rimastiAperti.has(id);
+  }
+
+  /** Ci sono comande di questo tavolo non ancora arrivate al server? Finché è così, quello che si legge è vecchio. */
+  public comandaInCoda(nomeTavolo: string, id?: string | null): boolean {
+    return this.queue.some(q => q.type !== 'TABLE_UPDATE' && (q.data.nome_cliente === nomeTavolo || (!!id && q.data.id === id)));
+  }
+
+  /** `soloSeChiuso`: id del conto appena incassato. Se è rimasto aperto il tavolo non si libera. */
+  public async pushTableUpdate(tableId: string, updates: Partial<Tavolo>, soloSeChiuso?: string) {
+    if (soloSeChiuso && this.rimastiAperti.has(soloSeChiuso)) return;
     const pending: PendingOrder = {
       id: typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Math.random().toString(36).substring(2, 11),
       data: {},
       type: 'TABLE_UPDATE',
       tableId,
       tableUpdates: updates,
+      ...(soloSeChiuso ? { soloSeChiuso } : {}),
     };
     this.queue.push(pending);
     this.saveQueue();

@@ -94,7 +94,7 @@ export default function SalaView() {
 
   function sposta(da: Tavolo, a: Tavolo) {
     if (a.status === 'OCCUPATO') { addToast({ type: 'warning', title: 'Tavolo occupato', message: `${a.nome} non è libero.` }); return; }
-    ordini.filter(o => o.nome_cliente === da.nome).forEach(o => salvaOrdine(o.id, { nome_cliente: a.nome }));
+    ordini.filter(o => o.nome_cliente === da.nome).forEach(o => salvaOrdine(o, { nome_cliente: a.nome }));
     const apertura = parseAperturaFromNote(da.note);
     salvaTavolo(a.id, {
       status: 'OCCUPATO', clienti: da.clienti, note: apertura ? setAperturaInNote(a.note, apertura) : clearAperturaInNote(a.note),
@@ -129,7 +129,7 @@ export default function SalaView() {
     allaCassa(t);
   }
 
-  const libera = (t: Tavolo) => salvaTavolo(t.id, { status: 'LIBERO', clienti: 0, note: clearAperturaInNote(t.note), allergie: '' });
+  const libera = (t: Tavolo, soloSeChiuso?: string) => salvaTavolo(t.id, { status: 'LIBERO', clienti: 0, note: clearAperturaInNote(t.note), allergie: '' }, soloSeChiuso);
 
   async function nuovoConto() {
     const nome = (await prompt({ title: 'Nuovo conto', message: 'Per feste, eventi o clienti senza tavolo. Che nome diamo?', defaultValue: '' }))?.trim();
@@ -190,7 +190,7 @@ export default function SalaView() {
               onSposta={() => setAttesa({ sposta: vistaTavolo.tavolo })}
               onApri={c => void apri(vistaTavolo.tavolo, c, vistaTavolo.prenotazione)}
               onSalvaOrdine={salvaOrdine}
-              onSaldato={() => { libera(vistaTavolo.tavolo); deseleziona(); }}
+              onSaldato={() => { libera(vistaTavolo.tavolo, vistaTavolo.ordine?.id); deseleziona(); }}
               onElimina={() => { eliminaOrdini({ nome_cliente: vistaTavolo.tavolo.nome }); libera(vistaTavolo.tavolo); deseleziona(); }}
             />
           ) : contoId ? (

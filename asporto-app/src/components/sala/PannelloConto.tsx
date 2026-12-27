@@ -35,7 +35,7 @@ interface Props {
   onAggiungi: () => void;
   onSposta: () => void;
   onApri: (coperti: number) => void;
-  onSalvaOrdine: (id: string, updates: Partial<Order>) => void;
+  onSalvaOrdine: (ordine: Order, updates: Partial<Order>, incasso?: Pagamento) => void;
   /** Conto saldato (o tavolo senza comanda da liberare) */
   onSaldato: () => void;
   onElimina: () => void;
@@ -115,11 +115,11 @@ export default function PannelloConto(props: Props) {
     const resto = daPagare({ totale: o.totale, pagamenti });
     setPagamento(null);
     if (resto > 0) {
-      onSalvaOrdine(o.id, { pagamenti });
+      onSalvaOrdine(o, { pagamenti }, nuovo);
       addToast({ type: 'success', title: `Pagato ${euro(parte.importo)}`, message: `Restano ${euro(resto)} su ${titolo}.`, duration: 3000 });
       return;
     }
-    onSalvaOrdine(o.id, { pagamenti, status: 'COMPLETATO' });
+    onSalvaOrdine(o, { pagamenti, status: 'COMPLETATO' }, nuovo);
     schermo.pulse('paid', o.totale);
     addToast({ type: 'success', title: 'Conto chiuso', message: `${titolo}: ${euro(o.totale)}`, duration: 3000 });
     onSaldato();
@@ -128,7 +128,7 @@ export default function PannelloConto(props: Props) {
   /** Niente da incassare (sconto totale, o tavolo aperto senza comanda) */
   async function chiudiSenzaIncasso() {
     if (!await confirm({ title: `Chiudi ${titolo}`, message: ordine ? 'Non c\'è nulla da incassare. Chiudere il conto?' : 'Non ci sono piatti sul conto. Liberare il tavolo?' })) return;
-    if (ordine) onSalvaOrdine(ordine.id, { status: 'COMPLETATO' });
+    if (ordine) onSalvaOrdine(ordine, { status: 'COMPLETATO' });
     onSaldato();
   }
 
@@ -147,7 +147,7 @@ export default function PannelloConto(props: Props) {
   }
 
   function salvaSconto(nuovo: Sconto) {
-    if (ordine && !sameSconto(nuovo, sconto)) onSalvaOrdine(ordine.id, { totale: applySconto(pieno, nuovo), ...scontoToOrder(nuovo) });
+    if (ordine && !sameSconto(nuovo, sconto)) onSalvaOrdine(ordine, { totale: applySconto(pieno, nuovo), ...scontoToOrder(nuovo) });
     setModo('conto');
   }
 

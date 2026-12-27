@@ -16,6 +16,21 @@ interface ChangeEntry {
 
 const CHANGELOG: ChangeEntry[] = [
   {
+    version: '2.5.0',
+    date: '2026-12-28',
+    type: 'fix',
+    title: 'Cassa e camerieri insieme sullo stesso tavolo',
+    description: 'Due dispositivi sullo stesso conto non si cancellano più i piatti',
+    details: [
+      'I piatti aggiunti da un altro dispositivo entrano da soli nel conto aperto, senza toccare quelli ancora da inviare',
+      'Tavolo aperto da due dispositivi: il conto resta uno solo e il coperto non raddoppia',
+      'Se il conto cresce mentre si incassa, il tavolo resta aperto con segnato quanto è già stato pagato e quanto resta',
+      'Conto chiuso mentre il cameriere ordina: i piatti non inviati restano in bozza sul tavolo, quello pagato non si tocca',
+      'Conto incassato da due dispositivi: arriva un avviso e il secondo incasso resta scritto',
+      'Report, scheda Registro (solo admin): chi ha aperto, cambiato, scontato, chiuso o cancellato ogni conto',
+    ],
+  },
+  {
     version: '2.4.1',
     date: '2026-12-27',
     type: 'fix',
