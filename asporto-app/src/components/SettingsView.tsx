@@ -1,11 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowRight, Palette, Printer, KeyRound,
-  BarChart3, Trash2, Sun, Store, UtensilsCrossed,
-  Smartphone, MonitorCog, Info, Save, Check, Wifi, Database, FileText,
-  Users, Plus, Edit3, X, CalendarClock, ChevronLeft, ChevronRight, Globe, UploadCloud,
-  Download, FolderOpen
+  Palette, Printer, KeyRound, BarChart3, Trash2, Sun, Store, UtensilsCrossed,
+  Smartphone, MonitorCog, Check, FileText, Users, Plus, Pencil,
+  ChevronLeft, ChevronRight, Globe, UploadCloud, Download, FolderOpen,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import FileManagerView from './FileManagerView';
@@ -26,52 +24,62 @@ import { toLocalISODate } from '../lib/dateUtils';
 import { publishMenu } from '../lib/publicMenuSync';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import Foglio from './cameriere/Foglio';
+import { Campo, Testata } from './gestione/Pezzi';
+import { btnElimina, btnTesta, campo, riquadro } from './gestione/stile';
+import { btn, btnOro } from './sala/ui';
 
 const SECTIONS = [
-  { id: 'ristorante', label: 'Ristorante', icon: Store, desc: 'Nome e identità' },
-  { id: 'aspetto', label: 'Aspetto', icon: Palette, desc: 'Tema e colori' },
-  { id: 'stampa', label: 'Stampa', icon: Printer, desc: 'Stampanti e agent' },
-  { id: 'comande', label: 'Comande', icon: UtensilsCrossed, desc: 'Ordini in cucina' },
-  { id: 'schermo', label: 'Schermo', icon: Smartphone, desc: 'Display e sospensione' },
-  { id: 'sicurezza', label: 'Sicurezza', icon: KeyRound, desc: 'PIN del responsabile' },
-  { id: 'personale', label: 'Personale', icon: CalendarClock, desc: 'Operatori e turni' },
-  { id: 'menu-online', label: 'Menu Online', icon: Globe, desc: 'Pubblica il menu su internet' },
-  { id: 'sistema', label: 'Sistema', icon: MonitorCog, desc: 'Report, documenti e servizi' },
-  { id: 'files', label: 'File Manager', icon: FolderOpen, desc: 'Gestisci file server' },
+  { id: 'ristorante', label: 'Ristorante', icon: Store, desc: 'Nome e sottotitolo', tono: 'bg-[#43330D] text-[#FCD34D]' },
+  { id: 'aspetto', label: 'Aspetto', icon: Palette, desc: 'Colori dell’app', tono: 'bg-[#3F1A47] text-[#F0ABFC]' },
+  { id: 'stampa', label: 'Stampa', icon: Printer, desc: 'Stampante e POS', tono: 'bg-[#123449] text-[#7DD3FC]' },
+  { id: 'comande', label: 'Comande', icon: UtensilsCrossed, desc: 'Ordini in cucina', tono: 'bg-[#42260F] text-[#FDBA74]' },
+  { id: 'schermo', label: 'Schermo', icon: Smartphone, desc: 'Sempre acceso, schermo dietro', tono: 'bg-[#123B2E] text-[#6EE7B7]' },
+  { id: 'sicurezza', label: 'Sicurezza', icon: KeyRound, desc: 'PIN del responsabile', tono: 'bg-[#4A1717] text-[#FCA5A5]' },
+  { id: 'personale', label: 'Personale', icon: Users, desc: 'Operatori e turni', tono: 'bg-[#16351F] text-[#86EFAC]' },
+  { id: 'menu-online', label: 'Menu online', icon: Globe, desc: 'Il menu su internet', tono: 'bg-[#123449] text-[#7DD3FC]' },
+  { id: 'sistema', label: 'Sistema', icon: MonitorCog, desc: 'Report, documenti e servizi', tono: 'bg-surface-light text-gray-200' },
+  { id: 'files', label: 'File del server', icon: FolderOpen, desc: 'Solo per chi è pratico', tono: 'bg-surface-light text-gray-200' },
 ] as const;
 
 type SectionId = typeof SECTIONS[number]['id'];
 
-function Toggle({ checked, onChange, disabled }: { checked: boolean; onChange: () => void; disabled?: boolean }) {
+const COLLEGAMENTI = [
+  { nome: 'Report e statistiche', info: 'Vendite, incassi e chiusure', icona: BarChart3, path: '/reports', tono: 'bg-[#3F1A47] text-[#F0ABFC]' },
+  { nome: 'Documenti emessi', info: 'Ricevute e fatture', icona: FileText, path: '/fatture', tono: 'bg-[#43330D] text-[#FCD34D]' },
+  { nome: 'Pannello servizi', info: 'Stampante, server e aggiornamenti', icona: MonitorCog, path: '/servizi', tono: 'bg-[#123449] text-[#7DD3FC]' },
+];
+
+const soloCifre = (v: string) => v.replace(/\D/g, '').slice(0, 6);
+
+function Interruttore({ nome, info, checked, onChange }: { nome: string; info: string; checked: boolean; onChange: () => void }) {
   return (
-    <button
-      onClick={onChange}
-      disabled={disabled}
-      className={`relative w-14 h-8 rounded-full transition-all shrink-0 ml-4 cursor-pointer disabled:opacity-50 ${checked ? 'bg-gold' : 'bg-surface-light/40'}`}
-    >
-      <div className={`absolute top-1 w-6 h-6 bg-white rounded-full shadow transition-all ${checked ? 'left-7' : 'left-1'}`} />
-    </button>
+    <div className="flex items-center justify-between gap-4">
+      <div>
+        <p className="text-base font-semibold text-white">{nome}</p>
+        <p className="text-[15px] text-gray-400">{info}</p>
+      </div>
+      <button
+        role="switch"
+        aria-checked={checked}
+        aria-label={nome}
+        onClick={onChange}
+        className={`relative w-16 h-10 rounded-full transition-colors shrink-0 ${checked ? 'bg-gold' : 'bg-surface-light'}`}
+      >
+        <span className={`absolute top-1 w-8 h-8 bg-white rounded-full shadow transition-all ${checked ? 'left-7' : 'left-1'}`} />
+      </button>
+    </div>
   );
 }
 
-function Field({ label, value, onChange, placeholder, type = 'text', suffix }: {
+function Field({ label, value, onChange, placeholder, type = 'text', nota }: {
   label: string; value: string; onChange: (v: string) => void;
-  placeholder?: string; type?: string; suffix?: string;
+  placeholder?: string; type?: string; nota?: string;
 }) {
   return (
-    <label className="block">
-      <span className="text-xs font-bold text-gray-400">{label}</span>
-      <div className="flex items-center gap-2 mt-1.5">
-        <input
-          type={type}
-          value={value}
-          placeholder={placeholder}
-          onChange={(e) => onChange(e.target.value)}
-          className="w-full bg-charcoal border border-surface-light rounded-xl px-3 py-3 text-[15px] text-white font-semibold placeholder:text-gray-600 focus:outline-none focus:border-gold/50 transition"
-        />
-        {suffix && <span className="text-xs text-gray-500 font-bold shrink-0">{suffix}</span>}
-      </div>
-    </label>
+    <Campo nome={label} nota={nota}>
+      <input type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={campo} />
+    </Campo>
   );
 }
 
@@ -79,12 +87,34 @@ const SECTION_IDS = SECTIONS.map(s => s.id);
 
 function Card({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
-    <div className="border border-surface-light rounded-2xl p-4 md:p-6 bg-surface/60">
-      <h3 className="text-lg font-black text-white">{title}</h3>
-      {subtitle && <p className="text-sm text-gray-400 mt-0.5 mb-4">{subtitle}</p>}
-      {!subtitle && <div className="mb-4" />}
-      {children}
-    </div>
+    <section className={`${riquadro} p-4 md:p-5`}>
+      <h2 className="text-xl font-bold text-white">{title}</h2>
+      {subtitle && <p className="text-[15px] text-gray-400 mt-0.5">{subtitle}</p>}
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
+
+function CampiOperatore({ nome, onNome, pin, onPin, pinTesto, ruolo, onRuolo }: {
+  nome: string; onNome: (v: string) => void; pin: string; onPin: (v: string) => void; pinTesto: string;
+  ruolo: StaffRole; onRuolo: (r: StaffRole) => void;
+}) {
+  return (
+    <>
+      <Campo nome="Nome">
+        <input type="text" placeholder="Nome operatore" value={nome} onChange={e => onNome(e.target.value)} className={campo} />
+      </Campo>
+      <Campo nome="PIN">
+        <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" maxLength={6} placeholder={pinTesto} value={pin} onChange={e => onPin(soloCifre(e.target.value))} className={campo} />
+      </Campo>
+      <Campo nome="Ruolo">
+        <select value={ruolo} onChange={e => onRuolo(e.target.value as StaffRole)} className={campo}>
+          <option value="waiter">Cameriere</option>
+          <option value="kitchen">Cucina</option>
+          <option value="admin">Amministratore / Cassa</option>
+        </select>
+      </Campo>
+    </>
   );
 }
 
@@ -395,40 +425,34 @@ export default function SettingsView() {
     }
   };
 
+  const chiudiNuovo = () => { setIsAddingUser(false); setNewUserName(''); setNewUserPin(''); };
+
+  const oggi = toLocalISODate();
+  const settimana = (() => {
+    const [y, m, d] = turniDate.split('-').map(Number);
+    const dow = new Date(y, m - 1, d).getDay(); // 0 = domenica
+    const lunedi = d + (dow === 0 ? -6 : 1 - dow);
+    return Array.from({ length: 7 }, (_, i) => new Date(y, m - 1, lunedi + i));
+  })();
+  const attuale = SECTIONS.find(s => s.id === section);
+
   return (
-    <div className="min-h-screen bg-charcoal text-white font-sans flex flex-col h-dvh overflow-hidden">
-      {/* Intestazione: su telefono, dentro una sezione, 'indietro' torna all'elenco */}
-      <div className="flex items-center gap-3 px-3 md:px-8 py-3 md:py-5 shrink-0 border-b border-surface-light">
-        <button
-          onClick={() => {
+    <div className="h-dvh overflow-hidden bg-charcoal text-white font-sans flex flex-col">
+      {/* Su telefono, dentro una sezione, 'indietro' torna all'elenco */}
+      <div className="shrink-0 px-4 pt-4 pb-3 md:px-6">
+        <Testata
+          titolo={<><span className="md:hidden">{mobileShowContent ? attuale?.label : 'Impostazioni'}</span><span className="hidden md:inline">Impostazioni</span></>}
+          sotto={<><span className="md:hidden">{mobileShowContent ? attuale?.desc : 'Si salvano da sole'}</span><span className="hidden md:inline">Si salvano da sole appena le cambi</span></>}
+          onIndietro={() => {
             if (mobileShowContent && window.matchMedia('(max-width: 767px)').matches) setMobileShowContent(false);
             else navigate('/');
           }}
-          className="w-11 h-11 flex items-center justify-center bg-surface border border-surface-light rounded-xl text-gray-300 hover:text-gold transition shrink-0"
-          aria-label="Indietro"
-        >
-          <ArrowLeft size={20} />
-        </button>
-        <div className="min-w-0">
-          <p className="text-xs font-bold text-gray-400">
-            <span className={mobileShowContent ? 'md:hidden' : 'hidden'}>Impostazioni</span>
-            <span className={mobileShowContent ? 'hidden md:inline' : ''}>Configurazione del locale</span>
-          </p>
-          <h1 className="text-2xl font-black text-white tracking-tight truncate">
-            <span className="md:hidden">{mobileShowContent ? SECTIONS.find(s => s.id === section)?.label : 'Impostazioni'}</span>
-            <span className="hidden md:inline">Impostazioni</span>
-          </h1>
-        </div>
-        <div className="ml-auto hidden md:flex items-center gap-2 text-xs font-bold text-gray-400">
-          <Wifi size={14} className="text-emerald-400" /> Rete locale
-        </div>
+        />
       </div>
 
-      {/* Body: sidebar + content */}
       <div className="flex flex-1 min-h-0">
-        {/* Sidebar */}
-        <aside className={`w-full md:w-72 border-r border-surface-light bg-surface/30 overflow-y-auto custom-scrollbar shrink-0 flex flex-col ${mobileShowContent ? 'hidden md:flex' : ''}`}>
-          <nav className="m-3 md:m-0 md:p-4 md:space-y-1.5 bg-surface md:bg-transparent border border-surface-light md:border-0 rounded-2xl md:rounded-none overflow-hidden">
+        <aside className={`w-full md:w-80 shrink-0 overflow-y-auto custom-scrollbar px-4 pb-6 md:pl-6 md:pr-2 ${mobileShowContent ? 'hidden md:block' : ''}`}>
+          <nav className="flex flex-col gap-1.5">
             {SECTIONS.map((s) => {
               const Icon = s.icon;
               const isActive = section === s.id;
@@ -436,83 +460,63 @@ export default function SettingsView() {
                 <button
                   key={s.id}
                   onClick={() => { setSection(s.id); setMobileShowContent(true); }}
-                  className={`w-full flex items-center gap-3 px-4 py-3.5 md:py-3 md:rounded-xl border-b border-surface-light last:border-b-0 md:border-0 transition-all cursor-pointer active:bg-charcoal ${
-                    isActive ? 'md:bg-gold md:text-black md:shadow-lg md:shadow-gold/20' : 'md:text-gray-400 md:hover:bg-surface md:hover:text-white'
-                  }`}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`w-full min-h-[64px] flex items-center gap-3 p-2.5 rounded-[20px] bg-surface text-left active:scale-[0.98] transition ${isActive ? 'md:bg-white' : 'md:bg-transparent'}`}
                 >
-                  <span className={`w-10 h-10 md:w-auto md:h-auto rounded-xl md:rounded-none bg-charcoal md:bg-transparent flex items-center justify-center shrink-0 ${isActive ? 'text-gold md:text-black' : 'text-gold md:text-current'}`}>
-                    <Icon size={20} />
+                  <span className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${s.tono}`}><Icon size={22} /></span>
+                  <span className="flex-1 min-w-0">
+                    <span className={`block text-[17px] font-semibold leading-tight text-white ${isActive ? 'md:text-black' : ''}`}>{s.label}</span>
+                    <span className={`block text-sm truncate text-gray-400 ${isActive ? 'md:text-gray-600' : ''}`}>{s.desc}</span>
                   </span>
-                  <div className="text-left flex-1 min-w-0">
-                    <p className={`text-base md:text-sm font-bold ${isActive ? 'text-white md:text-black' : 'text-white md:text-inherit'}`}>{s.label}</p>
-                    <p className={`text-sm md:text-[11px] truncate ${isActive ? 'text-gray-400 md:text-black/60' : 'text-gray-400 md:text-gray-500'}`}>{s.desc}</p>
-                  </div>
-                  <ChevronRight size={18} className="md:hidden text-gray-500 shrink-0" />
-                  {isActive && <ArrowRight size={16} className="hidden md:block shrink-0" />}
+                  <ChevronRight size={20} className="md:hidden text-gray-500 shrink-0" />
                 </button>
               );
             })}
           </nav>
-          <div className="mt-auto hidden md:block p-4">
-            <div className="p-4 bg-surface border border-surface-light rounded-xl">
-              <div className="flex items-center gap-2 mb-1">
-                <Info size={14} className="text-gold" />
-                <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.25em]">Info</p>
-              </div>
-              <p className="text-[11px] text-gray-500 leading-relaxed">
-                Le impostazioni si salvano automaticamente e si sincronizzano su tutti i dispositivi.
-              </p>
-            </div>
-          </div>
         </aside>
 
-        {/* Content */}
-        <main className={`flex-1 overflow-y-auto custom-scrollbar px-3 py-4 md:p-8 ${!mobileShowContent ? 'hidden md:block' : ''}`}>
-          <div className="max-w-2xl mx-auto space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300" key={section}>
+        <main className={`flex-1 min-w-0 overflow-y-auto custom-scrollbar px-4 pb-8 md:px-6 ${!mobileShowContent ? 'hidden md:block' : ''}`}>
+          <div className={`${section === 'files' ? '' : 'max-w-3xl'} space-y-4`} key={section}>
 
             {/* ===== RISTORANTE ===== */}
             {section === 'ristorante' && (
               <>
-                <Card title="Identità del ristorante" subtitle="Compare nella schermata principale e sulle stampe.">
+                <Card title="Nome del locale" subtitle="Compare nella schermata principale e sulle stampe.">
                   <div className="space-y-4">
                     <Field label="Nome ristorante" value={restaurantName} onChange={setRestaurantName} placeholder="IL GIRASOLE" />
                     <Field label="Sottotitolo" value={restaurantTagline} onChange={setRestaurantTagline} placeholder="Ristorante Italiano" />
                   </div>
                 </Card>
-                <div className="border border-surface-light rounded-2xl p-5 bg-charcoal/40">
-                  <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.25em] mb-3">Anteprima intestazione</p>
-                  <div className="flex items-center gap-3">
-                    <div className="text-gold"><Sun size={30} strokeWidth={1.5} /></div>
-                    <div>
-                      <h1 className="text-xl font-serif tracking-widest text-[#f5f5f5] leading-tight">{restaurantName || 'IL GIRASOLE'}</h1>
-                      <p className="text-[10px] tracking-[0.2em] text-gold uppercase font-semibold">{restaurantTagline || 'Ristorante Italiano'}</p>
+                <Card title="Come si vede">
+                  <div className="flex items-center gap-3 bg-charcoal rounded-2xl p-4">
+                    <Sun size={32} strokeWidth={1.5} className="text-gold shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xl font-serif tracking-widest text-[#f5f5f5] leading-tight">{restaurantName || 'IL GIRASOLE'}</p>
+                      <p className="text-xs tracking-[0.2em] text-gold uppercase font-semibold">{restaurantTagline || 'Ristorante Italiano'}</p>
                     </div>
                   </div>
-                </div>
+                </Card>
               </>
             )}
 
             {/* ===== ASPETTO ===== */}
             {section === 'aspetto' && (
-              <Card title="Tema grafico" subtitle="Cambia i colori di tutta l'app. La scelta si applica subito.">
-                <div className="flex flex-wrap gap-2">
+              <Card title="Colori" subtitle="Cambiano subito in tutta l’app.">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {THEMES.map((t) => (
                     <button
                       key={t.id}
                       onClick={() => { applyTheme(t.id); setThemeId(t.id); }}
-                      className={`flex-1 min-w-[220px] flex items-center gap-3 p-4 rounded-2xl border transition cursor-pointer ${
-                        themeId === t.id
-                          ? 'border-gold bg-gold/10'
-                          : 'border-surface-light bg-charcoal hover:border-gold/40'
-                      }`}
+                      aria-pressed={themeId === t.id}
+                      className={`min-h-[64px] flex items-center gap-3 p-4 rounded-2xl border-2 bg-charcoal text-left active:scale-[0.98] transition ${themeId === t.id ? 'border-white' : 'border-transparent'}`}
                     >
-                      <div className="flex gap-1.5 shrink-0">
-                        <span className="w-5 h-5 rounded-full border border-white/20" style={{ background: t.colors.charcoal }} />
-                        <span className="w-5 h-5 rounded-full border border-white/20" style={{ background: t.colors.surface }} />
-                        <span className="w-5 h-5 rounded-full border border-white/20" style={{ background: t.colors.gold }} />
-                      </div>
-                      <span className={`text-sm font-bold ${themeId === t.id ? 'text-gold' : 'text-gray-300'}`}>{t.label}</span>
-                      {themeId === t.id && <Check size={16} className="ml-auto text-gold shrink-0" />}
+                      <span className="flex gap-1.5 shrink-0">
+                        <span className="w-6 h-6 rounded-full border border-white/20" style={{ background: t.colors.charcoal }} />
+                        <span className="w-6 h-6 rounded-full border border-white/20" style={{ background: t.colors.surface }} />
+                        <span className="w-6 h-6 rounded-full border border-white/20" style={{ background: t.colors.gold }} />
+                      </span>
+                      <span className="flex-1 text-base font-semibold text-white">{t.label}</span>
+                      {themeId === t.id && <Check size={20} className="shrink-0" />}
                     </button>
                   ))}
                 </div>
@@ -522,83 +526,64 @@ export default function SettingsView() {
             {/* ===== STAMPA ===== */}
             {section === 'stampa' && (
               <>
-                <Card title="Print Agent" subtitle="Servizio locale che inoltra le stampe alle stampanti di rete.">
-                  <div className="space-y-4">
-                    <Field label="Print Agent URL" value={agentUrl} onChange={setAgentUrl} placeholder="http://127.0.0.1:8787" />
-                    <div className="grid grid-cols-2 gap-4">
-                      <Field label="IP stampante" value={printerIp} onChange={setPrinterIp} placeholder="192.168.1.100" />
-                      <Field label="Porta" value={printerPort} onChange={(v) => setPrinterPort(v.replace(/\D/g, '').slice(0, 5))} placeholder="9100" type="text" />
-                    </div>
+                <Card title="Prova stampante" subtitle="Esce un foglio di prova in cucina.">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <button onClick={handleTestConnection} disabled={isTestingConnection} className={`${btnOro} h-14 px-6 text-[17px] shrink-0`}>
+                      {isTestingConnection ? 'Prova in corso…' : 'Prova la stampante'}
+                    </button>
+                    {connectionTestMessage && <p role="status" className="flex-1 min-w-0 text-base font-medium text-white break-words">{connectionTestMessage}</p>}
                   </div>
                 </Card>
-                <Card title="ECR Agent" subtitle="Servizio locale per il terminale carta (PAX A35) e la cassa fiscale (Custom RT).">
+                <Card title="Stampante" subtitle="Non cambiare questi indirizzi se la stampa funziona.">
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-3">
+                      <Field label="IP stampante" value={printerIp} onChange={setPrinterIp} placeholder="192.168.1.100" />
+                      <Field label="Porta" value={printerPort} onChange={(v) => setPrinterPort(v.replace(/\D/g, '').slice(0, 5))} placeholder="9100" />
+                    </div>
+                    <Field label="Indirizzo del servizio di stampa" value={agentUrl} onChange={setAgentUrl} placeholder="http://127.0.0.1:8787" />
+                  </div>
+                </Card>
+                <Card title="POS e cassa fiscale" subtitle="Terminale carta PAX A35 e cassa Custom.">
                   <Field
-                    label="ECR Agent URL"
+                    label="Indirizzo del servizio POS"
                     value={ecrAgentUrl}
                     onChange={setEcrAgentUrl}
                     placeholder="/ecr-agent"
+                    nota="Consigliato /ecr-agent. In rete locale diretta: http://IP:8788."
                   />
-                  <p className="text-[10px] text-gray-600 font-bold mt-2 leading-relaxed">
-                    Usa <code className="bg-charcoal px-1 py-0.5 rounded text-gray-400">/ecr-agent</code> (proxy Nginx, raccomandato su HTTPS) oppure <code className="bg-charcoal px-1 py-0.5 rounded text-gray-400">http://IP:8788</code> per LAN diretta.
-                  </p>
-                </Card>
-                <Card title="Test connessione" subtitle="Verifica che il Print Agent risponda e stampa una prova in cucina.">
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={handleTestConnection}
-                      disabled={isTestingConnection}
-                      className="bg-gold hover:bg-gold-hover text-black px-5 py-2.5 rounded-xl font-bold text-xs transition cursor-pointer disabled:opacity-60"
-                    >
-                      {isTestingConnection ? 'Test in corso...' : 'Test connessione'}
-                    </button>
-                    <div className="flex-1 min-h-[42px] rounded-xl border border-surface-light px-3 py-2 text-xs font-bold flex items-center text-white">
-                      {connectionTestMessage || 'Stato stampante'}
-                    </div>
-                  </div>
                 </Card>
               </>
             )}
 
-            {/* ===== COMANDI ===== */}
+            {/* ===== COMANDE ===== */}
             {section === 'comande' && (
-              <Card title="Comportamento comande" subtitle="Opzioni relative all'invio degli ordini in cucina e sala.">
-                <div className="space-y-5">
-                  <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <p className="text-sm font-bold text-white">Ristampa quantità</p>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        Quando si cambia la quantità di un piatto già in comanda, stampa l'aggiunta in cucina
-                      </p>
-                    </div>
-                    <Toggle checked={printDeltaQty} onChange={() => setPrintDeltaQty(!printDeltaQty)} />
-                  </div>
-                </div>
+              <Card title="Comande in cucina">
+                <Interruttore
+                  nome="Ristampa quantità"
+                  info="Se aumenti un piatto già inviato, la cucina riceve la stampa dell’aggiunta."
+                  checked={printDeltaQty}
+                  onChange={() => setPrintDeltaQty(!printDeltaQty)}
+                />
               </Card>
             )}
 
             {/* ===== SCHERMO ===== */}
             {section === 'schermo' && (
-              <Card title="Display" subtitle="Comportamento dello schermo sui dispositivi.">
+              <Card title="Schermo">
                 <div className="space-y-5">
-                  <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <p className="text-sm font-bold text-white">Always On Display</p>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        Impedisce al dispositivo di andare in sospensione mentre l'app è aperta
-                      </p>
-                    </div>
-                    <Toggle
-                      checked={wakeLockEnabled}
-                      onChange={() => {
-                        const next = !wakeLockEnabled;
-                        setWakeLockLocal(next);
-                        setWakeLockEnabled(next);
-                      }}
-                    />
-                  </div>
+                  <Interruttore
+                    nome="Schermo sempre acceso"
+                    info="Il dispositivo non si spegne mentre l’app è aperta."
+                    checked={wakeLockEnabled}
+                    onChange={() => {
+                      const next = !wakeLockEnabled;
+                      setWakeLockLocal(next);
+                      setWakeLockEnabled(next);
+                    }}
+                  />
                   {wakeLockEnabled && !wakeLockSupported && (
-                    <p className="text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl p-3">
-                      Questo browser/dispositivo non supporta la funzione "sempre acceso". Su iPad serve Safari aggiornato (iOS 16.4+) e l'app aperta come PWA installata dalla schermata Home, non come semplice scheda del browser.
+                    <p className="text-[15px] text-[#FCD34D] bg-[#43330D] rounded-2xl p-4">
+                      Questo dispositivo non può tenere lo schermo acceso. Su iPad serve iOS 16.4 o più recente e l’app aperta dalla schermata Home, non da una scheda di Safari.
                     </p>
                   )}
 
@@ -609,348 +594,183 @@ export default function SettingsView() {
 
             {/* ===== SICUREZZA ===== */}
             {section === 'sicurezza' && (
-              <Card title="PIN responsabile" subtitle="Richiesto per azioni sensibili (liberare un tavolo, cambio PIN, operatori).">
-                <div className="space-y-2">
-                  <div className="flex flex-col sm:flex-row items-stretch gap-2">
-                    <input
-                      type="text" inputMode="numeric" pattern="[0-9]*" maxLength={6}
-                      placeholder="Nuovo PIN (4-6 cifre)"
-                      value={newPin}
-                      onChange={e => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      className="w-full bg-charcoal border border-surface-light rounded-xl px-3 py-2.5 text-sm text-white font-bold text-center placeholder:text-gray-600 focus:outline-none focus:border-gold/50"
-                    />
-                    <input
-                      type="text" inputMode="numeric" pattern="[0-9]*" maxLength={6}
-                      placeholder="Conferma PIN"
-                      value={confirmNewPin}
-                      onChange={e => setConfirmNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      className="w-full bg-charcoal border border-surface-light rounded-xl px-3 py-2.5 text-sm text-white font-bold text-center placeholder:text-gray-600 focus:outline-none focus:border-gold/50"
-                    />
-                    <button
-                      onClick={async () => {
-                        if (newPin.length < 4) { addToast({ type: 'error', title: 'PIN troppo corto', message: 'Minimo 4 cifre' }); return; }
-                        if (newPin !== confirmNewPin) { addToast({ type: 'error', title: 'PIN non corrispondono', message: 'I due PIN non coincidono' }); return; }
-                        if (await requireManagerPin('cambiare il PIN')) {
-                          setManagerPin(newPin);
-                          setNewPin('');
-                          setConfirmNewPin('');
-                          addToast({ type: 'success', title: 'PIN cambiato' });
-                        }
-                      }}
-                      className="bg-gold hover:bg-gold-hover text-black shrink-0 px-5 py-2.5 rounded-xl font-bold text-xs transition cursor-pointer"
-                    >
-                      <Save size={14} className="inline mr-1" /> Salva
-                    </button>
-                  </div>
-                  <p className="text-[10px] text-gray-500 font-bold">PIN di prima configurazione: vale solo finché non esiste un operatore amministratore. Dopo, per le azioni sensibili si usa il PIN di un amministratore.</p>
+              <Card title="PIN di prima configurazione" subtitle="Vale solo finché non esiste un operatore amministratore. Dopo, per le azioni sensibili si usa il PIN di un amministratore.">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Campo nome="Nuovo PIN">
+                    <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" maxLength={6} placeholder="4-6 cifre" value={newPin} onChange={e => setNewPin(soloCifre(e.target.value))} className={campo} />
+                  </Campo>
+                  <Campo nome="Ripeti il PIN">
+                    <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" maxLength={6} placeholder="4-6 cifre" value={confirmNewPin} onChange={e => setConfirmNewPin(soloCifre(e.target.value))} className={campo} />
+                  </Campo>
                 </div>
+                <button
+                  onClick={async () => {
+                    if (newPin.length < 4) { addToast({ type: 'error', title: 'PIN troppo corto', message: 'Minimo 4 cifre' }); return; }
+                    if (newPin !== confirmNewPin) { addToast({ type: 'error', title: 'PIN non corrispondono', message: 'I due PIN non coincidono' }); return; }
+                    if (await requireManagerPin('cambiare il PIN')) {
+                      setManagerPin(newPin);
+                      setNewPin('');
+                      setConfirmNewPin('');
+                      addToast({ type: 'success', title: 'PIN cambiato' });
+                    }
+                  }}
+                  className={`${btnOro} mt-4 w-full sm:w-auto h-14 px-8 text-[17px]`}
+                >
+                  Salva PIN
+                </button>
               </Card>
             )}
 
+            {/* ===== PERSONALE ===== */}
             {section === 'personale' && (
-              <Card title="Operatori" subtitle="Aggiungi, modifica o rimuovi gli operatori che possono accedere da cameriere.">
-                <div className="space-y-2 mb-4">
-                  {staffUsers.length === 0 && !isAddingUser && (
-                    <p className="text-xs text-gray-500 font-bold py-4 text-center">Nessun operatore configurato. Il PIN del responsabile (sezione Sicurezza) resta valido come accesso di riserva.</p>
+              <>
+                <Card title="Operatori" subtitle="Ognuno sceglie il suo nome e mette il PIN una volta sola: resta collegato finché non esce.">
+                  {staffUsers.length === 0 && (
+                    <p className="text-[15px] text-gray-300 pb-4">Nessun operatore. Per ora si entra con il PIN della sezione Sicurezza.</p>
                   )}
-                  {staffUsers.map(user => (
-                    <div key={user.id} className="bg-charcoal border border-surface-light rounded-2xl p-4">
-                      {editingUserId === user.id ? (
-                        <div className="space-y-2">
-                          <input type="text" placeholder="Nome" value={editUserName} onChange={e => setEditUserName(e.target.value)}
-                            className="w-full bg-surface border border-surface-light rounded-xl px-3 py-2 text-white text-sm outline-none focus:border-gold" />
-                          <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={6} placeholder="Nuovo PIN (lascia vuoto per non cambiare)" value={editUserPin}
-                            onChange={e => setEditUserPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                            className="w-full bg-surface border border-surface-light rounded-xl px-3 py-2 text-white text-sm outline-none focus:border-gold" />
-                          <select value={editUserRole} onChange={e => setEditUserRole(e.target.value as StaffRole)}
-                            className="w-full bg-surface border border-surface-light rounded-xl px-3 py-2 text-white text-sm outline-none focus:border-gold">
-                            <option value="waiter">Cameriere</option>
-                            <option value="kitchen">Cucina</option>
-                            <option value="admin">Amministratore / Cassa</option>
-                          </select>
-                          <div className="flex gap-2">
-                            <button onClick={() => setEditingUserId(null)}
-                              className="flex-1 py-2 bg-charcoal border border-surface-light rounded-xl text-[10px] font-black uppercase text-gray-400">Annulla</button>
-                            <button onClick={() => void handleSaveEditUser(user.id)}
-                              className="flex-1 py-2 bg-gold text-black rounded-xl text-[10px] font-black uppercase">Salva</button>
-                          </div>
+                  <div className="space-y-2">
+                    {staffUsers.map(user => (
+                      <div key={user.id} className="border border-surface-light bg-charcoal rounded-2xl p-3 flex items-center gap-3">
+                        <span className="w-11 h-11 bg-surface-light rounded-full flex items-center justify-center text-lg text-gold font-bold shrink-0">{user.name.charAt(0).toUpperCase()}</span>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[17px] font-semibold text-white truncate">{user.name}</p>
+                          <p className="text-sm text-gray-400">{ROLE_LABELS[user.role]}</p>
                         </div>
-                      ) : (
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-10 h-10 bg-surface rounded-xl flex items-center justify-center text-gold font-black shrink-0">{user.name.charAt(0).toUpperCase()}</div>
-                            <div className="min-w-0">
-                              <p className="font-bold text-white text-sm truncate">{user.name}</p>
-                              <p className="text-[9px] font-black text-gray-500 uppercase tracking-widest">{ROLE_LABELS[user.role]}</p>
-                            </div>
-                          </div>
-                          <div className="flex gap-1 shrink-0">
-                            <button onClick={() => startEditUser(user)} className="p-2 text-gray-500 hover:text-gold" title="Modifica">
-                              <Edit3 size={16} />
-                            </button>
-                            <button onClick={() => handleRemoveUser(user)} className="p-2 text-gray-500 hover:text-red-500" title="Elimina">
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
-                        </div>
+                        <button onClick={() => startEditUser(user)} aria-label={`Modifica ${user.name}`} title="Modifica" className={btnTesta}><Pencil size={19} /></button>
+                        <button onClick={() => handleRemoveUser(user)} aria-label={`Elimina ${user.name}`} title="Elimina" className={btnElimina}><Trash2 size={19} /></button>
+                      </div>
+                    ))}
+                  </div>
+                  <button onClick={() => setIsAddingUser(true)} className={`${btnOro} mt-3 w-full h-14 text-[17px] flex items-center justify-center gap-2`}><Plus size={21} /> Aggiungi operatore</button>
+                </Card>
+
+                <Card title="Turni" subtitle="Tocca chi ha lavorato a pranzo o a sera.">
+                  <div className="flex items-center gap-2 mb-3">
+                    <button onClick={() => shiftTurniDate(-1)} aria-label="Giorno prima" className={btnTesta}><ChevronLeft size={22} /></button>
+                    <div className="flex-1 min-w-0 text-center">
+                      <p className="text-[17px] font-bold text-white first-letter:uppercase">
+                        {new Date(turniDate + 'T00:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}
+                      </p>
+                      {turniDate !== oggi && (
+                        <button onClick={() => setTurniDate(oggi)} className="min-h-[44px] px-3 text-[15px] font-semibold text-gold">Torna a oggi</button>
                       )}
                     </div>
-                  ))}
-                </div>
-
-                {isAddingUser ? (
-                  <div className="bg-charcoal border border-dashed border-gold/30 rounded-2xl p-4 space-y-2">
-                    <input type="text" placeholder="Nome operatore" autoFocus value={newUserName} onChange={e => setNewUserName(e.target.value)}
-                      className="w-full bg-surface border border-surface-light rounded-xl px-3 py-2 text-white text-sm outline-none focus:border-gold" />
-                    <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={6} placeholder="PIN (4-6 cifre)" value={newUserPin}
-                      onChange={e => setNewUserPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      className="w-full bg-surface border border-surface-light rounded-xl px-3 py-2 text-white text-sm outline-none focus:border-gold" />
-                    <select value={newUserRole} onChange={e => setNewUserRole(e.target.value as StaffRole)}
-                      className="w-full bg-surface border border-surface-light rounded-xl px-3 py-2 text-white text-sm outline-none focus:border-gold">
-                      <option value="waiter">Cameriere</option>
-                      <option value="kitchen">Cucina</option>
-                      <option value="admin">Amministratore / Cassa</option>
-                    </select>
-                    <div className="flex gap-2">
-                      <button onClick={() => { setIsAddingUser(false); setNewUserName(''); setNewUserPin(''); }}
-                        className="flex-1 py-2.5 bg-charcoal border border-surface-light rounded-xl text-[10px] font-black uppercase text-gray-400">
-                        <X size={14} className="inline mr-1" /> Annulla
-                      </button>
-                      <button onClick={() => void handleAddUser()} className="flex-1 py-2.5 bg-gold text-black rounded-xl text-[10px] font-black uppercase">
-                        <Save size={14} className="inline mr-1" /> Aggiungi
-                      </button>
-                    </div>
+                    <button onClick={() => shiftTurniDate(1)} aria-label="Giorno dopo" className={btnTesta}><ChevronRight size={22} /></button>
                   </div>
-                ) : (
-                  <button onClick={() => setIsAddingUser(true)}
-                    className="w-full py-3.5 bg-charcoal border border-dashed border-surface-light hover:border-gold/40 rounded-2xl text-gray-400 hover:text-gold font-black text-xs uppercase tracking-widest transition-all flex items-center justify-center gap-2"
-                  >
-                    <Plus size={16} /> Aggiungi operatore
-                  </button>
-                )}
 
-                <p className="text-[10px] text-gray-500 font-bold mt-4 flex items-center gap-1.5">
-                  <Users size={12} /> Il cameriere sceglie il proprio nome e inserisce il PIN una volta sola per dispositivo: resta collegato finché non fa logout.
-                </p>
-              </Card>
-            )}
-
-            {/* ===== PERSONALE (TURNI) ===== */}
-            {section === 'personale' && (
-              <Card title="Turni" subtitle="Segna se un operatore ha lavorato a pranzo e/o a sera. Marcatura manuale, senza orari.">
-                <div className="flex items-center justify-between mb-5 bg-charcoal border border-surface-light rounded-2xl p-2">
-                  <button onClick={() => shiftTurniDate(-1)} className="p-2.5 rounded-xl text-gray-400 hover:text-white hover:bg-surface-light transition-all">
-                    <ChevronLeft size={18} />
-                  </button>
-                  <div className="text-center">
-                    <p className="text-sm font-black text-white">
-                      {new Date(turniDate + 'T00:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}
-                    </p>
-                    {turniDate !== toLocalISODate() && (
-                      <button onClick={() => setTurniDate(toLocalISODate())} className="text-[10px] font-black text-gold uppercase tracking-widest mt-0.5">Torna a oggi</button>
+                  <div key={turniTick} className="space-y-2">
+                    {staffUsers.length === 0 && (
+                      <p className="text-[15px] text-gray-400 py-4 text-center">Prima aggiungi gli operatori qui sopra.</p>
                     )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => exportTurniMonthPDF(turniDate.slice(0, 7))}
-                      className="p-2.5 rounded-xl bg-gold/10 text-gold hover:bg-gold/20 border border-gold/30 transition-all active:scale-95"
-                      title="Esporta report mensile PDF"
-                    >
-                      <Download size={18} />
-                    </button>
-                    <button onClick={() => shiftTurniDate(1)} className="p-2.5 rounded-xl text-gray-400 hover:text-white hover:bg-surface-light transition-all">
-                      <ArrowRight size={18} />
-                    </button>
-                  </div>
-                </div>
-
-                <div key={turniTick} className="space-y-2">
-                  {staffUsers.length === 0 && (
-                    <p className="text-xs text-gray-500 font-bold py-6 text-center">Nessun operatore: aggiungili nel riquadro qui sopra.</p>
-                  )}
-                  {staffUsers.map(user => (
-                    <div key={user.id} className="bg-charcoal border border-surface-light rounded-2xl p-3.5 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 bg-surface rounded-xl flex items-center justify-center text-gold font-black shrink-0 text-xs">{user.name.charAt(0).toUpperCase()}</div>
-                        <p className="font-bold text-white text-sm truncate">{user.name}</p>
+                    {staffUsers.map(user => (
+                      <div key={user.id} className="border border-surface-light bg-charcoal rounded-2xl p-3 flex items-center justify-between gap-3">
+                        <p className="min-w-0 text-[17px] font-semibold text-white truncate">{user.name}</p>
+                        <div className="flex gap-2 shrink-0">
+                          {(['pranzo', 'sera'] as const).map(t => {
+                            const segnato = hasTurno(user.id, turniDate, t);
+                            return (
+                              <button
+                                key={t}
+                                onClick={() => handleToggleTurno(user.id, t)}
+                                aria-pressed={segnato}
+                                className={`h-12 px-4 rounded-2xl text-[15px] font-bold active:scale-[0.97] transition ${segnato ? (t === 'pranzo' ? 'bg-[#FCD34D] text-black' : 'bg-[#7DD3FC] text-black') : 'bg-surface-light text-gray-300'}`}
+                              >
+                                {t === 'pranzo' ? 'Pranzo' : 'Sera'}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                      <div className="flex gap-2 shrink-0">
-                        <button
-                          onClick={() => handleToggleTurno(user.id, 'pranzo')}
-                          className={`px-3 py-2 rounded-xl border text-[10px] font-black uppercase tracking-wider transition-all active:scale-90 ${
-                            hasTurno(user.id, turniDate, 'pranzo') ? 'bg-gold border-gold text-black' : 'bg-surface border-surface-light text-gray-500 hover:text-white'
-                          }`}
-                        >
-                          Pranzo
-                        </button>
-                        <button
-                          onClick={() => handleToggleTurno(user.id, 'sera')}
-                          className={`px-3 py-2 rounded-xl border text-[10px] font-black uppercase tracking-wider transition-all active:scale-90 ${
-                            hasTurno(user.id, turniDate, 'sera') ? 'bg-gold border-gold text-black' : 'bg-surface border-surface-light text-gray-500 hover:text-white'
-                          }`}
-                        >
-                          Sera
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-            )}
+                    ))}
+                  </div>
+                </Card>
 
-            {/* Weekly turni grid */}
-            {section === 'personale' && staffUsers.length > 0 && (() => {
-              const [ty, tm, td] = turniDate.split('-').map(Number);
-              const refDate = new Date(ty, tm - 1, td);
-              const dow = refDate.getDay(); // 0=Sun
-              const mondayOffset = dow === 0 ? -6 : 1 - dow;
-              const monday = new Date(ty, tm - 1, td + mondayOffset);
-              const weekDays = Array.from({ length: 7 }, (_, i) => {
-                const d = new Date(monday);
-                d.setDate(monday.getDate() + i);
-                return toLocalISODate(d);
-              });
-              const shortDays = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
-              const today = toLocalISODate();
-              return (
-                <Card title="Settimana" subtitle={`${new Date(monday.getFullYear(), monday.getMonth(), monday.getDate()).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })} – ${new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' })}`}>
-                  <div key={turniTick} className="overflow-x-auto">
-                    <table className="w-full text-xs min-w-[480px]">
-                      <thead>
-                        <tr>
-                          <th className="text-left text-gray-500 font-black uppercase tracking-widest pb-3 w-28">Operatore</th>
-                          {weekDays.map((day, i) => (
-                            <th key={day} className={`text-center pb-3 font-black uppercase tracking-wider ${day === today ? 'text-gold' : day === turniDate ? 'text-white' : 'text-gray-500'}`}>
-                              <div>{shortDays[i]}</div>
-                              <div className="text-[10px] font-bold">{parseInt(day.slice(-2))}</div>
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-surface-light">
-                        {staffUsers.map(user => (
-                          <tr key={user.id}>
-                            <td className="py-2.5 pr-2">
-                              <span className="font-bold text-white truncate block max-w-[100px]">{user.name}</span>
-                            </td>
-                            {weekDays.map(day => {
-                              const p = hasTurno(user.id, day, 'pranzo');
-                              const s = hasTurno(user.id, day, 'sera');
+                {staffUsers.length > 0 && (
+                  <Card
+                    title="Settimana"
+                    subtitle={`${settimana[0].toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })} – ${settimana[6].toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}. P è pranzo, S è sera.`}
+                  >
+                    <div key={turniTick} className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
+                      <table className="w-full min-w-[520px]">
+                        <thead>
+                          <tr>
+                            <th className="text-left text-[15px] font-semibold text-gray-300 pb-2">Nome</th>
+                            {settimana.map(d => {
+                              const giorno = toLocalISODate(d);
                               return (
-                                <td key={day} className="py-2.5 text-center">
-                                  <div className="flex flex-col items-center gap-0.5">
-                                    <button
-                                      onClick={() => void handleToggleTurno(user.id, 'pranzo', day)}
-                                      aria-label={`${user.name}, pranzo ${day.slice(8)}/${day.slice(5, 7)}`}
-                                      aria-pressed={p}
-                                      className={`w-7 h-5 rounded text-[9px] font-black uppercase transition-all active:scale-90 ${p ? 'bg-gold text-black' : 'bg-surface border border-surface-light text-gray-600'}`}
-                                    >P</button>
-                                    <button
-                                      onClick={() => void handleToggleTurno(user.id, 'sera', day)}
-                                      aria-label={`${user.name}, sera ${day.slice(8)}/${day.slice(5, 7)}`}
-                                      aria-pressed={s}
-                                      className={`w-7 h-5 rounded text-[9px] font-black uppercase transition-all active:scale-90 ${s ? 'bg-blue-500 text-white' : 'bg-surface border border-surface-light text-gray-600'}`}
-                                    >S</button>
-                                  </div>
-                                </td>
+                                <th key={giorno} className={`pb-2 text-center text-[15px] font-semibold ${giorno === oggi ? 'text-gold' : giorno === turniDate ? 'text-white' : 'text-gray-400'}`}>
+                                  <span className="block first-letter:uppercase">{d.toLocaleDateString('it-IT', { weekday: 'short' })}</span>{d.getDate()}
+                                </th>
                               );
                             })}
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </Card>
-              );
-            })()}
+                        </thead>
+                        <tbody>
+                          {staffUsers.map(user => (
+                            <tr key={user.id} className="border-t border-surface-light">
+                              <td className="py-2 pr-2"><span className="block max-w-[96px] truncate text-base font-semibold text-white">{user.name}</span></td>
+                              {settimana.map(d => {
+                                const giorno = toLocalISODate(d);
+                                return (
+                                  <td key={giorno} className="py-2 px-0.5">
+                                    <div className="flex flex-col items-center gap-1.5">
+                                      {(['pranzo', 'sera'] as const).map(t => {
+                                        const segnato = hasTurno(user.id, giorno, t);
+                                        return (
+                                          <button
+                                            key={t}
+                                            onClick={() => void handleToggleTurno(user.id, t, giorno)}
+                                            aria-label={`${user.name}, ${t} ${giorno.slice(8)}/${giorno.slice(5, 7)}`}
+                                            aria-pressed={segnato}
+                                            className={`w-12 h-11 rounded-xl text-base font-bold active:scale-90 transition ${segnato ? (t === 'pranzo' ? 'bg-[#FCD34D] text-black' : 'bg-[#7DD3FC] text-black') : 'bg-surface-light text-gray-400'}`}
+                                          >
+                                            {t === 'pranzo' ? 'P' : 'S'}
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <button onClick={() => exportTurniMonthPDF(turniDate.slice(0, 7))} title="Esporta report mensile PDF" className={`${btn} mt-4 w-full h-14 text-base flex items-center justify-center gap-2`}>
+                      <Download size={20} /> Scarica il PDF di {new Date(turniDate + 'T00:00:00').toLocaleDateString('it-IT', { month: 'long' })}
+                    </button>
+                  </Card>
+                )}
+              </>
+            )}
 
             {/* ===== MENU ONLINE ===== */}
             {section === 'menu-online' && (
-              <Card title="Menu Online" subtitle="Pubblica il menu su internet (raggiungibile senza WiFi del locale).">
+              <Card title="Menu online" subtitle="Si vede da internet, anche senza il WiFi del locale. Non si aggiorna da solo: dopo ogni modifica premi Pubblica.">
                 <div className="space-y-4">
-                  <p className="text-xs text-gray-500 font-bold leading-relaxed">
-                    Il menu online non è in tempo reale: mostra l'ultimo snapshot pubblicato.
-                    Premi "Pubblica" ogni volta che vuoi aggiornare quello che vedono i clienti online.
-                  </p>
-                  <Field
-                    label="URL di pubblicazione"
-                    value={publishUrl}
-                    onChange={setPublishUrl}
-                    placeholder="https://tuo-menu.vercel.app/api/publish-menu"
-                  />
-                  <Field
-                    label="Chiave di pubblicazione"
-                    value={publishSecret}
-                    onChange={setPublishSecret}
-                    type="password"
-                    placeholder="La stessa impostata su Vercel come PUBLISH_SECRET"
-                  />
-                  <button
-                    onClick={handlePublishMenu}
-                    disabled={isPublishing || !publishUrl.trim() || !publishSecret.trim()}
-                    className="w-full bg-gold hover:bg-gold-hover text-black font-black py-3.5 rounded-2xl flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-30"
-                  >
-                    <UploadCloud size={18} /> {isPublishing ? 'Pubblicazione in corso…' : 'Pubblica Menu Online'}
+                  <button onClick={handlePublishMenu} disabled={isPublishing || !publishUrl.trim() || !publishSecret.trim()} className={`${btnOro} w-full h-14 text-[17px] flex items-center justify-center gap-2.5`}>
+                    <UploadCloud size={21} /> {isPublishing ? 'Pubblicazione in corso…' : 'Pubblica menu online'}
                   </button>
+                  <Field label="Indirizzo di pubblicazione" value={publishUrl} onChange={setPublishUrl} placeholder="https://tuo-menu.vercel.app/api/publish-menu" />
+                  <Field label="Chiave di pubblicazione" value={publishSecret} onChange={setPublishSecret} type="password" placeholder="La stessa impostata su Vercel" nota="Resta solo su questo dispositivo." />
                 </div>
               </Card>
             )}
 
             {/* ===== SISTEMA ===== */}
             {section === 'sistema' && (
-              <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <button
-                    onClick={() => navigate('/reports')}
-                    className="flex items-center gap-4 p-5 bg-charcoal/40 border border-gold/30 rounded-2xl hover:bg-gold/10 transition-all cursor-pointer text-left"
-                  >
-                    <div className="w-12 h-12 rounded-2xl bg-gold/10 flex items-center justify-center shrink-0">
-                      <BarChart3 size={24} className="text-gold" />
-                    </div>
-                    <div>
-                      <p className="font-bold text-white">Report e Statistiche</p>
-                      <p className="text-xs text-gray-500 mt-0.5">Vendite, incassi e chiusure</p>
-                    </div>
-                    <ArrowRight size={18} className="ml-auto text-gold shrink-0" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {COLLEGAMENTI.map(({ nome, info, icona: Icona, path, tono }) => (
+                  <button key={path} onClick={() => navigate(path)} className={`min-h-[104px] p-4 rounded-[20px] flex flex-col justify-between gap-3 text-left active:scale-[0.97] transition ${tono}`}>
+                    <Icona size={28} />
+                    <span className="text-[17px] font-bold leading-tight text-white">{nome}<span className="block text-[15px] font-medium text-gray-300">{info}</span></span>
                   </button>
-                  <button
-                    onClick={() => navigate('/fatture')}
-                    className="flex items-center gap-4 p-5 bg-charcoal/40 border border-gold/30 rounded-2xl hover:bg-gold/10 transition-all cursor-pointer text-left"
-                  >
-                    <div className="w-12 h-12 rounded-2xl bg-gold/10 flex items-center justify-center shrink-0">
-                      <FileText size={24} className="text-gold" />
-                    </div>
-                    <div>
-                      <p className="font-bold text-white">Documenti emessi</p>
-                      <p className="text-xs text-gray-500 mt-0.5">Ricevute e fatture</p>
-                    </div>
-                    <ArrowRight size={18} className="ml-auto text-gold shrink-0" />
-                  </button>
-                  <button
-                    onClick={() => navigate('/servizi')}
-                    className="flex items-center gap-4 p-5 bg-charcoal/40 border border-gold/30 rounded-2xl hover:bg-gold/10 transition-all cursor-pointer text-left"
-                  >
-                    <div className="w-12 h-12 rounded-2xl bg-gold/10 flex items-center justify-center shrink-0">
-                      <MonitorCog size={24} className="text-gold" />
-                    </div>
-                    <div>
-                      <p className="font-bold text-white">Pannello Servizi</p>
-                      <p className="text-xs text-gray-500 mt-0.5">Nginx, stampante, aggiornamenti da Git</p>
-                    </div>
-                    <ArrowRight size={18} className="ml-auto text-gold shrink-0" />
-                  </button>
-                </div>
-
-                <div className="border border-surface-light rounded-2xl p-5 bg-charcoal/40 flex items-center gap-3">
-                  <Database size={18} className="text-gray-500 shrink-0" />
-                  <p className="text-xs text-gray-500">
-                    Stato: <span className="text-emerald-400 font-bold">Online</span> — connessione al database attiva.
-                  </p>
-                </div>
-              </>
+                ))}
+              </div>
             )}
 
-            {/* ===== FILE MANAGER ===== */}
+            {/* ===== FILE DEL SERVER ===== */}
             {section === 'files' && (
               <FileManagerView />
             )}
@@ -958,6 +778,28 @@ export default function SettingsView() {
           </div>
         </main>
       </div>
+
+      {isAddingUser && (
+        <Foglio
+          centrato
+          titolo="Nuovo operatore"
+          onChiudi={chiudiNuovo}
+          piede={<button onClick={() => void handleAddUser()} className={`${btnOro} flex-1 h-14 text-[17px]`}>Aggiungi</button>}
+        >
+          <CampiOperatore nome={newUserName} onNome={setNewUserName} pin={newUserPin} onPin={setNewUserPin} pinTesto="PIN (4-6 cifre)" ruolo={newUserRole} onRuolo={setNewUserRole} />
+        </Foglio>
+      )}
+
+      {editingUserId && (
+        <Foglio
+          centrato
+          titolo="Modifica operatore"
+          onChiudi={() => setEditingUserId(null)}
+          piede={<button onClick={() => void handleSaveEditUser(editingUserId)} className={`${btnOro} flex-1 h-14 text-[17px]`}>Salva</button>}
+        >
+          <CampiOperatore nome={editUserName} onNome={setEditUserName} pin={editUserPin} onPin={setEditUserPin} pinTesto="Vuoto per non cambiarlo" ruolo={editUserRole} onRuolo={setEditUserRole} />
+        </Foglio>
+      )}
     </div>
   );
 }

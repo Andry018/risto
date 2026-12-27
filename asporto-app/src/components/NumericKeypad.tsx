@@ -34,9 +34,10 @@ export default function NumericKeypad({ value, onChange, allowDecimal = true, cl
         <button
           key={key}
           type="button"
+          aria-label={key === 'back' ? 'Cancella' : undefined}
           onClick={() => press(key)}
           disabled={key === '.' && !allowDecimal}
-          className={`h-14 rounded-2xl font-black text-2xl flex items-center justify-center transition-all active:scale-90 disabled:opacity-20 ${
+          className={`h-14 rounded-2xl font-bold text-2xl flex items-center justify-center transition-all active:scale-90 disabled:opacity-20 ${
             key === 'back'
               ? 'bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20'
               : 'bg-charcoal border border-surface-light text-white hover:border-gold/40'

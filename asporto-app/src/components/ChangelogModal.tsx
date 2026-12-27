@@ -16,6 +16,19 @@ interface ChangeEntry {
 
 const CHANGELOG: ChangeEntry[] = [
   {
+    version: '2.6.0',
+    date: '2026-12-28',
+    type: 'improvement',
+    title: 'Magazzino, HACCP e Impostazioni rifatti',
+    description: 'Stesso stile di sala e telefono: scritte più grandi e pulsanti più facili da toccare',
+    details: [
+      'Magazzino: per eliminare un articolo si tocca il nome e poi "Elimina articolo" (con PIN)',
+      'HACCP: ricette e fornitori si aggiungono da "Nuova ricetta" e "Nuovo fornitore"; il telefono del fornitore si tocca per chiamare',
+      'Impostazioni, Stampa: "Prova la stampante" è in cima',
+      'Turni: tabella della settimana con pulsanti grandi, giallo per pranzo e azzurro per sera',
+    ],
+  },
+  {
     version: '2.5.0',
     date: '2026-12-28',
     type: 'fix',

@@ -36,8 +36,8 @@ export default function RearScreenSettings() {
   return (
     <div className="pt-4 border-t border-surface-light space-y-3">
       <div>
-        <p className="text-sm font-bold text-white">Schermo posteriore (Xiaomi 17 Pro)</p>
-        <p className="text-xs text-gray-500 mt-0.5">
+        <p className="text-base font-semibold text-white">Schermo posteriore (Xiaomi 17 Pro)</p>
+        <p className="text-[15px] text-gray-400">
           Mostra sul retro tavolo, totale e articoli appena aggiunti. Solo questo dispositivo.
         </p>
       </div>
@@ -48,8 +48,8 @@ export default function RearScreenSettings() {
             key={m.value}
             type="button"
             onClick={() => setRearScreenMode(m.value)}
-            className={`px-2 py-2 rounded-xl text-xs font-bold border transition ${
-              mode === m.value ? 'bg-gold/15 text-gold border-gold/40' : 'bg-charcoal text-gray-400 border-surface-light'
+            className={`min-h-[48px] px-2 rounded-2xl text-[15px] font-semibold border transition ${
+              mode === m.value ? 'bg-white text-black border-white' : 'bg-surface-light/60 text-gray-200 border-surface-light'
             }`}
           >
             {m.label}
@@ -58,7 +58,7 @@ export default function RearScreenSettings() {
       </div>
 
       {mode === 'outerview' && (
-        <div className="text-xs text-gray-400 bg-charcoal border border-surface-light rounded-xl p-3 space-y-2">
+        <div className="text-[15px] text-gray-300 bg-charcoal rounded-2xl p-4 space-y-2">
           <p>
             App ponte:{' '}
             {bridgeOk === null ? 'verifica…' : bridgeOk
@@ -75,24 +75,24 @@ export default function RearScreenSettings() {
 
       {mode === 'media' && (
         isMediaSessionSupported() ? (
-          <p className="text-xs text-gray-400 bg-charcoal border border-surface-light rounded-xl p-3">
+          <p className="text-[15px] text-gray-300 bg-charcoal rounded-2xl p-4">
             L'app riproduce un audio muto per restare nel widget musica: sul retro scegli il widget
             <b className="text-white"> Musica</b>. Pausa dal widget sospende, "stop" spegne.
             Mette in pausa altra musica sul telefono.
           </p>
         ) : (
-          <p className="text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl p-3">
+          <p className="text-[15px] text-[#FCD34D] bg-[#43330D] rounded-2xl p-4">
             Questo browser non supporta Media Session: usa Chrome su Android con l'app installata come PWA.
           </p>
         )
       )}
 
       {mode !== 'off' && (
-        <div className="flex gap-2 text-xs">
-          <button type="button" onClick={test} className="px-3 py-1.5 rounded-lg bg-gold/15 text-gold font-bold border border-gold/30">
+        <div className="flex gap-2 text-[15px]">
+          <button type="button" onClick={test} className="h-12 px-5 rounded-2xl bg-gold text-black font-bold">
             Prova
           </button>
-          <a href="/rear" target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded-lg bg-surface-light text-white font-bold">
+          <a href="/rear" target="_blank" rel="noreferrer" className="h-12 px-5 rounded-2xl bg-surface-light text-white font-semibold inline-flex items-center">
             Anteprima
           </a>
         </div>

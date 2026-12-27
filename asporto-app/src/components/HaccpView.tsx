@@ -9,7 +9,11 @@ import { scadenzaStato, isUrgente, ordinaPerScadenza } from '../lib/haccpScadenz
 import { caricaRapide, modificaRapide, rapideInLocale, unisciElenchi } from '../lib/etichetteRapide';
 import { useToast } from './Toast';
 import { QRCodeCanvas } from 'qrcode.react';
-import { Save, Printer, Trash2, Edit2, X, Copy, Package, Truck, History, Plus, ArrowLeft } from 'lucide-react';
+import { Printer, Trash2, Pencil, X, RefreshCw, BookOpen, Truck, History, Plus, Minus } from 'lucide-react';
+import Foglio from './cameriere/Foglio';
+import { Campo, Schede, Testata, Vuoto } from './gestione/Pezzi';
+import { btnElimina, btnTesta, campo, riquadro, scelta } from './gestione/stile';
+import { btn, btnOro } from './sala/ui';
 
 interface HaccpFornitore {
   id: string;
@@ -71,6 +75,7 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
   const [fornitori, setFornitori] = useState<HaccpFornitore[]>([]);
   const [prodottiFornitori, setProdottiFornitori] = useState<Record<string, string[]>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [foglio, setFoglio] = useState<'ricetta' | 'fornitore' | null>(null);
 
   const [formNome, setFormNome] = useState('');
   const [formIngredienti, setFormIngredienti] = useState('');
@@ -237,6 +242,7 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
     }
 
     resetForm();
+    setFoglio(null);
     addToast({ type: 'success', title: editingId ? 'Ricetta aggiornata' : 'Ricetta salvata' });
   }
 
@@ -269,7 +275,7 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
     setFormGiorni(p.giorni_scadenza);
     setFormConservazione(p.conservazione);
     setFormFornitoriIds(prodottiFornitori[p.id] || []);
-    setSubTab('recipes');
+    setFoglio('ricetta');
   }
 
   /* ~~~ FORNITORI CRUD ~~~ */
@@ -304,6 +310,7 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
       await fetchFornitori();
     }
     resetFornForm();
+    setFoglio(null);
     addToast({ type: 'success', title: fornEditId ? 'Fornitore aggiornato' : 'Fornitore salvato' });
   }
 
@@ -329,7 +336,7 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
     setFTel(f.telefono);
     setFInd(f.indirizzo);
     setFNote(f.note);
-    setSubTab('fornitori');
+    setFoglio('fornitore');
   }
 
   /* ~~~ STAMPA ~~~ */
@@ -431,216 +438,158 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
   const scadDate = selectedProdotto ? new Date(nowDate.getTime() + selectedProdotto.giorni_scadenza * 86400000) : null;
 
   const content = (
-    <div>
-      {!isEmbedded && (
-        <div className="flex items-center gap-3 mb-8">
-          <button
-            onClick={() => navigate(-1)}
-            className="p-2.5 bg-surface border border-surface-light rounded-xl text-gray-400 hover:text-white transition-colors"
-          >
-            <ArrowLeft size={20} />
-          </button>
-          <div>
-            <h1 className="text-2xl font-black text-white uppercase tracking-tight">HACCP</h1>
-            <p className="text-xs text-gray-500 mt-0.5">Etichette & Tracciabilità</p>
-          </div>
-        </div>
-      )}
+    <div className="flex flex-col gap-4 text-white">
+      {!isEmbedded && <Testata titolo="HACCP" sotto="Etichette e scadenze" onIndietro={() => navigate(-1)} />}
 
-      {/* Schede: Stampa (rapide + etichette complete), Scadenze, Ricette, Fornitori */}
-      <div className="flex gap-1 mb-5 p-1 rounded-2xl border border-surface-light bg-surface overflow-x-auto hide-scrollbar">
-        {([['stampa', 'Stampa', Printer], ['scadenze', 'Scadenze', History], ['recipes', 'Ricette', Package], ['fornitori', 'Fornitori', Truck]] as const).map(([key, label, Icon]) => (
-          <button
-            key={key}
-            onClick={() => { setSubTab(key); if (key === 'scadenze') fetchStorico(); }}
-            className={`flex-1 min-w-fit flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl font-bold text-sm whitespace-nowrap transition-all ${subTab === key ? 'bg-charcoal text-white shadow' : 'text-gray-400 hover:text-white'}`}
-          >
-            <Icon size={16} className="hidden sm:inline" /> {label}
-            {key === 'scadenze' && urgenti.length > 0 && (
-              <span className="min-w-5 h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-black flex items-center justify-center">{urgenti.length}</span>
-            )}
-          </button>
-        ))}
-      </div>
+      <Schede
+        attiva={subTab}
+        onScegli={key => { setSubTab(key); if (key === 'scadenze') fetchStorico(); }}
+        voci={[
+          { id: 'stampa', nome: 'Stampa', icona: <Printer size={18} /> },
+          { id: 'scadenze', nome: 'Scadenze', icona: <History size={18} />, numero: urgenti.length },
+          { id: 'recipes', nome: 'Ricette', icona: <BookOpen size={18} /> },
+          { id: 'fornitori', nome: 'Fornitori', icona: <Truck size={18} /> },
+        ]}
+      />
 
-      {/* Quick label tab */}
+      {/* ── Stampa: rapide e scelta del prodotto ─────────────── */}
       {subTab === 'stampa' && !printProdottoId && (
-        <div className="max-w-3xl">
+        <>
           {scadOggi.length > 0 && (
-            <button onClick={() => setSubTab('scadenze')} className="w-full mb-5 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-left flex items-center gap-3 active:scale-[0.99]">
-              <History size={20} className="text-rose-400 shrink-0" />
-              <span className="text-sm font-bold text-rose-200">{scadOggi.length} {scadOggi.length === 1 ? 'etichetta scaduta o in scadenza oggi' : 'etichette scadute o in scadenza oggi'} · controlla</span>
+            <button onClick={() => setSubTab('scadenze')} className="w-full min-h-[60px] px-4 py-3 rounded-[20px] bg-[#4A1717] text-[#FCA5A5] text-left text-base font-semibold flex items-center gap-3 active:scale-[0.99] transition">
+              <History size={22} className="shrink-0" />
+              <span>{scadOggi.length} {scadOggi.length === 1 ? 'etichetta scaduta o in scadenza oggi' : 'etichette scadute o in scadenza oggi'}: controlla</span>
             </button>
           )}
-          <h3 className="text-xs font-bold text-gray-400 mb-2">Etichette rapide · un tocco e stampa</h3>
-          {/* Quick buttons grid */}
-          {quickButtons.length > 0 && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-8">
+
+          <section>
+            <h2 className="text-lg font-bold">Etichette rapide</h2>
+            <p className="text-[15px] text-gray-400 mb-3">Un tocco e stampa nome, data e ora.</p>
+            {quickButtons.length === 0 && <p className="text-[15px] text-gray-300 mb-3">Nessuna etichetta rapida: aggiungine una in fondo alla pagina.</p>}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
               {quickButtons.map(name => (
                 <div key={name} className="relative">
                   <button
                     onClick={() => quickPrint(name)}
                     disabled={quickPrinting !== null}
-                    className={`w-full bg-surface border border-surface-light hover:border-gold/50 rounded-2xl p-5 text-left transition-all active:scale-[0.97] disabled:opacity-50 ${quickPrinting === name ? 'border-gold/60 animate-pulse' : ''}`}
+                    className={`w-full h-full min-h-[104px] p-3.5 rounded-[20px] bg-[#43330D] text-left flex flex-col justify-between gap-3 active:scale-[0.97] transition disabled:opacity-50 ${quickPrinting === name ? 'animate-pulse' : ''}`}
                   >
-                    <Printer size={18} className="text-gold mb-3" />
-                    <p className="text-white font-black text-lg uppercase tracking-tight leading-tight">{name}</p>
-                    <p className="text-gray-400 text-xs mt-1">
-                      {quickPrinting === name ? 'Stampa...' : 'Tocca per stampare'}
-                    </p>
+                    <Printer size={24} className="text-[#FCD34D]" />
+                    <span className="text-[17px] font-bold leading-tight text-white break-words">{name}{quickPrinting === name && <span className="block text-sm font-medium text-gray-300">Stampa in corso…</span>}</span>
                   </button>
                   <button
                     onClick={() => void removeQuickButton(name)}
                     disabled={savingQuick}
                     aria-label={`Elimina ${name}`}
-                    className="absolute top-2 right-2 w-11 h-11 rounded-full bg-charcoal text-gray-400 hover:text-red-400 active:scale-90 transition-all flex items-center justify-center disabled:opacity-40"
+                    className="absolute top-1.5 right-1.5 w-11 h-11 rounded-2xl text-gray-300 active:scale-90 transition flex items-center justify-center disabled:opacity-40"
                   >
-                    <X size={18} />
+                    <X size={20} />
                   </button>
                 </div>
               ))}
             </div>
-          )}
+          </section>
 
-          {quickButtons.length === 0 && (
-            <p className="text-sm text-gray-500 mb-6">Nessuna etichetta rapida: aggiungine una in fondo alla pagina.</p>
-          )}
+          <section>
+            <h2 className="text-lg font-bold">Etichetta completa</h2>
+            <p className="text-[15px] text-gray-400 mb-3">Con scadenza, ingredienti e allergeni. Scegli il prodotto.</p>
+            {prodotti.length === 0 ? (
+              <p className="text-[15px] text-gray-300">Nessun prodotto: crealo nella scheda Ricette.</p>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                {prodotti.map(p => (
+                  <button
+                    key={p.id}
+                    onClick={() => { setPrintProdottoId(p.id); setPrintLotto(generateLotto()); setPrintQuantity(1); }}
+                    className={`${riquadro} min-h-[76px] p-3.5 text-left active:scale-[0.97] transition`}
+                  >
+                    <p className="text-[17px] font-bold leading-tight">{p.nome_prodotto}</p>
+                    <p className="text-sm text-gray-400 mt-1">Scade in {p.giorni_scadenza} {p.giorni_scadenza === 1 ? 'giorno' : 'giorni'}</p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
 
-          <h3 className="text-xs font-bold text-gray-400 mb-2">Etichetta completa · scegli il prodotto</h3>
-          {prodotti.length === 0 ? (
-            <p className="text-sm text-gray-500 mb-6">Nessun prodotto: crealo nella scheda Ricette.</p>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-8">
-              {prodotti.map(p => (
-                <button
-                  key={p.id}
-                  onClick={() => { setPrintProdottoId(p.id); setPrintLotto(generateLotto()); setPrintQuantity(1); }}
-                  className="bg-surface border border-surface-light hover:border-gold/50 rounded-2xl p-3.5 text-left active:scale-[0.97] transition-all"
-                >
-                  <p className="text-white font-bold leading-tight">{p.nome_prodotto}</p>
-                  <p className="text-xs text-gray-400 mt-1">Scade tra {p.giorni_scadenza} {p.giorni_scadenza === 1 ? 'giorno' : 'giorni'}</p>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* Add new button */}
-          <div className={`bg-surface border border-surface-light rounded-2xl p-5`}>
-            <p className="text-xs font-black text-gray-500 uppercase tracking-widest mb-3">Aggiungi pulsante</p>
-            <div className="flex gap-3">
-              <input
-                type="text"
-                value={quickNewName}
-                onChange={e => setQuickNewName(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') void addQuickButton(); }}
-                placeholder="es. Pomodorini, Ragù, Besciamella..."
-                className="flex-1 min-w-0 bg-charcoal border border-surface-light rounded-xl p-3 text-white font-bold text-sm outline-none focus:border-gold transition-colors"
-              />
-              <button
-                onClick={() => void addQuickButton()}
-                disabled={!quickNewName.trim() || savingQuick}
-                className="shrink-0 px-4 bg-gold hover:bg-gold-hover text-black font-black rounded-xl flex items-center gap-2 disabled:opacity-40 transition-all"
-              >
-                <Plus size={18} /> Aggiungi
-              </button>
-            </div>
-          </div>
-        </div>
+          <section className={`${riquadro} p-4`}>
+            <Campo nome="Nuova etichetta rapida" gruppo>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  aria-label="Nuova etichetta rapida"
+                  value={quickNewName}
+                  onChange={e => setQuickNewName(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter') void addQuickButton(); }}
+                  placeholder="es. Pomodorini"
+                  className={`${campo} flex-1 min-w-0`}
+                />
+                <button onClick={() => void addQuickButton()} disabled={!quickNewName.trim() || savingQuick} className={`${btnOro} shrink-0 px-5 text-base`}>Aggiungi</button>
+              </div>
+            </Campo>
+          </section>
+        </>
       )}
 
-      {/* Print sub-tab */}
+      {/* ── Stampa: etichetta completa ───────────────────────── */}
       {subTab === 'stampa' && printProdottoId && (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-          <div className={`bg-surface border border-surface-light rounded-[32px] p-8`}>
-            <h3 className="text-xs font-bold text-gray-400 mb-2">Etichetta completa</h3>
-            <div className="space-y-5">
-              <div>
-                <div className="flex items-center justify-between gap-3">
-                  <p className="text-xl font-black text-white">{selectedProdotto?.nome_prodotto}</p>
-                  <button onClick={() => setPrintProdottoId('')} className="shrink-0 px-3 py-2 rounded-xl border border-surface-light text-sm font-bold text-gray-300 hover:text-white">
-                    Cambia
-                  </button>
-                </div>
-              </div>
-
-              {selectedProdotto && (
-                <div className={`bg-charcoal rounded-2xl p-6 space-y-3`}>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1">Data preparazione</p>
-                      <p className="text-white font-bold text-lg">{formatDateTime(nowDate)}</p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1">Data scadenza</p>
-                      <p className="text-amber-400 font-bold text-lg">{scadDate ? formatDate(scadDate) : ''}</p>
-                    </div>
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1">Allergeni</p>
-                    <p className="text-white font-bold">{selectedProdotto.allergeni || '—'}</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1">Ingredienti</p>
-                    <p className="text-gray-300 text-sm">{selectedProdotto.ingredienti || '—'}</p>
-                  </div>
-                  {selectedProdotto.conservazione && (
-                    <div>
-                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1">Conservazione</p>
-                      <p className="text-gray-300 text-sm">{selectedProdotto.conservazione}</p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div>
-                <label className="text-xs font-black text-gray-400 tracking-widest uppercase mb-2 block">Lotto</label>
-                <div className="flex gap-3">
-                  <input
-                    type="text"
-                    value={printLotto}
-                    onChange={e => setPrintLotto(e.target.value)}
-                    className="flex-1 bg-charcoal border border-surface-light rounded-2xl p-4 text-white font-bold outline-none focus:border-gold transition-colors"
-                    placeholder="L.shdg"
-                  />
-                  <button
-                    onClick={() => setPrintLotto(generateLotto())}
-                    className={`px-4 rounded-2xl font-bold text-xs border border-surface-light text-gray-400 hover:text-white transition-all`}
-                  >
-                    <Copy size={18} />
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-black text-gray-400 tracking-widest uppercase mb-2 block">Numero copie</label>
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => setPrintQuantity(q => Math.max(1, q - 1))}
-                    className="w-12 h-12 rounded-2xl border border-surface-light text-white font-black text-xl hover:border-gold/40 transition-all"
-                  >−</button>
-                  <span className="flex-1 text-center text-white font-black text-2xl">{printQuantity}</span>
-                  <button
-                    onClick={() => setPrintQuantity(q => Math.min(20, q + 1))}
-                    className="w-12 h-12 rounded-2xl border border-surface-light text-white font-black text-xl hover:border-gold/40 transition-all"
-                  >+</button>
-                </div>
-              </div>
-
-              <button
-                onClick={handlePrint}
-                disabled={isPrinting || !printProdottoId}
-                className="w-full bg-gold hover:bg-gold-hover text-black font-black py-4 rounded-2xl flex items-center justify-center gap-3 transition-all active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none shadow-xl"
-              >
-                <Printer size={20} />
-                {isPrinting ? 'Stampa in corso...' : printQuantity > 1 ? `STAMPA ${printQuantity} ETICHETTE` : 'STAMPA ETICHETTA'}
-              </button>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          <div className={`${riquadro} p-4 flex flex-col gap-4`}>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-[22px] font-bold leading-tight">{selectedProdotto?.nome_prodotto}</h2>
+              <button onClick={() => setPrintProdottoId('')} className={`${btn} shrink-0 h-12 px-4 text-[15px]`}>Cambia</button>
             </div>
+
+            {selectedProdotto && (
+              <div className="bg-charcoal rounded-2xl p-4 grid grid-cols-2 gap-x-3 gap-y-3.5 text-base">
+                <div>
+                  <p className="text-sm text-gray-400">Preparato</p>
+                  <p className="font-semibold">{formatDateTime(nowDate)}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-400">Scade</p>
+                  <p className="font-bold text-amber-300 text-xl leading-tight">{scadDate ? formatDate(scadDate) : ''}</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-sm text-gray-400">Allergeni</p>
+                  <p className="font-semibold text-rose-300">{selectedProdotto.allergeni || '—'}</p>
+                </div>
+                <div className="col-span-2">
+                  <p className="text-sm text-gray-400">Ingredienti</p>
+                  <p className="text-gray-200">{selectedProdotto.ingredienti || '—'}</p>
+                </div>
+                {selectedProdotto.conservazione && (
+                  <div className="col-span-2">
+                    <p className="text-sm text-gray-400">Conservazione</p>
+                    <p className="text-gray-200">{selectedProdotto.conservazione}</p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <Campo nome="Lotto" gruppo>
+              <div className="flex gap-2">
+                <input type="text" aria-label="Lotto" value={printLotto} onChange={e => setPrintLotto(e.target.value)} placeholder="es. L.261226.K7P" className={`${campo} flex-1 min-w-0`} />
+                <button onClick={() => setPrintLotto(generateLotto())} aria-label="Nuovo lotto" title="Nuovo lotto" className={`${btn} w-[52px] shrink-0 flex items-center justify-center`}><RefreshCw size={20} /></button>
+              </div>
+            </Campo>
+
+            <Campo nome="Copie" gruppo>
+              <div className="flex items-center gap-3">
+                <button onClick={() => setPrintQuantity(q => Math.max(1, q - 1))} disabled={printQuantity <= 1} aria-label="Una copia in meno" className={`${btn} w-14 h-14 flex items-center justify-center`}><Minus size={22} /></button>
+                <span className="flex-1 text-center text-3xl font-bold tabular-nums">{printQuantity}</span>
+                <button onClick={() => setPrintQuantity(q => Math.min(20, q + 1))} disabled={printQuantity >= 20} aria-label="Una copia in più" className={`${btn} w-14 h-14 flex items-center justify-center`}><Plus size={22} /></button>
+              </div>
+            </Campo>
+
+            <button onClick={handlePrint} disabled={isPrinting || !printProdottoId} className={`${btnOro} w-full h-14 text-[17px] flex items-center justify-center gap-2.5`}>
+              <Printer size={21} />
+              {isPrinting ? 'Stampa in corso…' : printQuantity > 1 ? `Stampa ${printQuantity} etichette` : 'Stampa etichetta'}
+            </button>
           </div>
 
-          {/* Preview */}
-          <div className={`bg-surface border border-surface-light rounded-[32px] p-6 flex flex-col items-center`}>
-            <h3 className="text-xs font-black text-gray-500 uppercase tracking-widest mb-4">Anteprima Etichetta</h3>
-            <div className="w-[80mm] bg-white text-black text-[10px] leading-tight font-mono shadow-2xl rounded-sm overflow-hidden">
+          <div className={`${riquadro} p-4 flex flex-col items-center overflow-hidden`}>
+            <h2 className="self-start text-lg font-bold mb-3">Come uscirà</h2>
+            <div className="w-[80mm] max-w-full bg-white text-black text-[10px] leading-tight font-mono rounded-sm overflow-hidden">
               <div className="px-3 py-3 space-y-1 text-[9px]">
                 <div className="flex justify-between items-start gap-2">
                   <p className="text-sm font-black uppercase tracking-tight leading-tight flex-1">
@@ -675,141 +624,26 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
         </div>
       )}
 
-      {/* Recipes sub-tab */}
-      {subTab === 'recipes' && (
-        <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
-          <div className={`xl:col-span-2 bg-surface border border-surface-light rounded-[32px] p-6 h-fit`}>
-            <h3 className="text-lg font-black italic uppercase tracking-tighter text-white mb-6">
-              {editingId ? 'Modifica Ricetta' : 'Nuova Ricetta'}
-            </h3>
-            <div className="space-y-4">
-              <div>
-                <label className="text-[10px] font-black text-gray-400 tracking-widest uppercase mb-1.5 block">Nome Prodotto *</label>
-                <input type="text" value={formNome} onChange={e => setFormNome(e.target.value)} className="w-full bg-charcoal border border-surface-light rounded-2xl p-3.5 text-white font-bold text-sm outline-none focus:border-gold transition-colors" placeholder="es. Acciughe sotto sale" />
-              </div>
-              <div>
-                <label className="text-[10px] font-black text-gray-400 tracking-widest uppercase mb-1.5 block">Ingredienti</label>
-                <textarea value={formIngredienti} onChange={e => setFormIngredienti(e.target.value)} rows={3} className="w-full bg-charcoal border border-surface-light rounded-2xl p-3.5 text-white font-bold text-sm outline-none focus:border-gold transition-colors resize-none" placeholder="es. Acciughe, Sale marino. Può contenere lische." />
-              </div>
-              <div>
-                <label className="text-[10px] font-black text-gray-400 tracking-widest uppercase mb-1.5 block">Allergeni</label>
-                <input type="text" value={formAllergeni} onChange={e => setFormAllergeni(e.target.value)} className="w-full bg-charcoal border border-surface-light rounded-2xl p-3.5 text-white font-bold text-sm outline-none focus:border-gold transition-colors" placeholder="es. Pesce, Latte" />
-              </div>
-              <div>
-                <label className="text-[10px] font-black text-gray-400 tracking-widest uppercase mb-1.5 block">Fornitori</label>
-                {fornitori.length === 0 ? (
-                  <p className="text-gray-500 text-xs italic">Nessun fornitore salvato. Vai alla sezione Fornitori per aggiungerne.</p>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {fornitori.map(f => {
-                      const checked = formFornitoriIds.includes(f.id);
-                      return (
-                        <button
-                          key={f.id}
-                          onClick={() => toggleFornitoreId(f.id)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${checked ? 'bg-gold text-black' : 'bg-charcoal border border-surface-light text-gray-400 hover:text-white'}`}
-                        >
-                          {f.nome}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-[10px] font-black text-gray-400 tracking-widest uppercase mb-1.5 block">Scade tra (giorni)</label>
-                  <input type="number" min={1} value={formGiorni} onChange={e => setFormGiorni(Math.max(1, parseInt(e.target.value) || 1))} className="w-full bg-charcoal border border-surface-light rounded-2xl p-3.5 text-white font-bold text-sm outline-none focus:border-gold transition-colors" />
-                </div>
-                <div>
-                  <label className="text-[10px] font-black text-gray-400 tracking-widest uppercase mb-1.5 block">Conservazione</label>
-                  <input type="text" value={formConservazione} onChange={e => setFormConservazione(e.target.value)} className="w-full bg-charcoal border border-surface-light rounded-2xl p-3.5 text-white font-bold text-sm outline-none focus:border-gold transition-colors" placeholder="es. Frigo 0/+6°C" />
-                </div>
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button onClick={saveProdotto} className="flex-1 bg-gold hover:bg-gold-hover text-black font-black py-3.5 rounded-2xl flex items-center justify-center gap-2 transition-all active:scale-[0.98] shadow-lg">
-                  <Save size={18} /> {editingId ? 'AGGIORNA' : 'SALVA RICETTA'}
-                </button>
-                {editingId && (
-                  <button onClick={resetForm} className="px-4 rounded-2xl border border-surface-light text-gray-400 hover:text-white font-bold text-xs transition-all">
-                    <X size={18} />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="xl:col-span-3 space-y-3">
-            {prodotti.length === 0 && (
-              <div className={`bg-surface border border-surface-light rounded-[32px] p-12 text-center`}>
-                <Package size={40} className="mx-auto mb-4 text-gray-500" />
-                <p className="text-gray-500 font-bold">Nessuna ricetta HACCP salvata.</p>
-                <p className="text-gray-600 text-sm mt-1">Creane una usando il form a fianco.</p>
-              </div>
-            )}
-            {prodotti.map(p => {
-              const linkedFornitori = (prodottiFornitori[p.id] || []).map(fid => fornitori.find(f => f.id === fid)).filter(Boolean) as HaccpFornitore[];
-              return (
-                <div key={p.id} className={`bg-surface border border-surface-light rounded-[24px] p-5 flex items-start gap-4 hover:border-gold/30 transition-all group`}>
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-white font-black italic text-lg uppercase tracking-tighter">{p.nome_prodotto}</h4>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs font-bold text-gray-500">
-                      <span>Scade tra <span className="text-amber-400">{p.giorni_scadenza} giorni</span></span>
-                      {p.allergeni && <span>Allergeni: <span className="text-red-400">{p.allergeni}</span></span>}
-                    </div>
-                    {linkedFornitori.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 mt-2">
-                        {linkedFornitori.map(f => (
-                          <span key={f.id} className="text-[10px] bg-charcoal text-white font-bold px-2 py-0.5 rounded-full">{f.nome}</span>
-                        ))}
-                      </div>
-                    )}
-                    {p.ingredienti && <p className="text-gray-500 text-xs mt-1 line-clamp-1">{p.ingredienti}</p>}
-                    {p.conservazione && <p className="text-gray-600 text-xs">{p.conservazione}</p>}
-                  </div>
-                  <div className="flex gap-2 shrink-0">
-                    <button onClick={() => editProdotto(p)} className={`p-2.5 bg-charcoal text-gray-500 hover:text-white rounded-xl transition-all`}>
-                      <Edit2 size={16} />
-                    </button>
-                    <button onClick={() => deleteProdotto(p.id)} className="p-2.5 bg-charcoal text-gray-500 hover:text-red-400 rounded-xl transition-all">
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Storico Etichette sub-tab */}
+      {/* ── Scadenze ─────────────────────────────────────────── */}
       {subTab === 'scadenze' && (
-        <div>
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <div className="flex gap-1.5">
+        <>
+          <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0 flex gap-2 overflow-x-auto hide-scrollbar">
               {([['urgenti', `Da controllare${urgenti.length ? ` (${urgenti.length})` : ''}`], ['tutte', `Tutte (${storico.length})`]] as const).map(([k, l]) => (
-                <button key={k} onClick={() => setScadFilter(k)} className={`px-3.5 py-2 rounded-full text-sm font-bold border ${scadFilter === k ? 'bg-gold border-gold text-black' : 'bg-surface border-surface-light text-gray-300'}`}>{l}</button>
+                <button key={k} onClick={() => setScadFilter(k)} aria-pressed={scadFilter === k} className={scelta(scadFilter === k)}>{l}</button>
               ))}
             </div>
-            <button
-              onClick={fetchStorico}
-              disabled={loadingStorico}
-              className="text-xs font-bold text-gray-500 hover:text-white transition-all disabled:opacity-40"
-            >
-              {loadingStorico ? 'Caricamento...' : 'Aggiorna'}
+            <button onClick={fetchStorico} disabled={loadingStorico} aria-label="Aggiorna" title="Aggiorna" className={btnTesta}>
+              <RefreshCw size={20} className={loadingStorico ? 'animate-spin' : ''} />
             </button>
           </div>
           {scadFilter === 'urgenti' && urgenti.length === 0 && storico.length > 0 && (
-            <p className="py-10 text-center text-emerald-400 font-bold">Nessuna etichetta scaduta o in scadenza tra oggi e domani.</p>
+            <p className="py-10 text-center text-emerald-300 text-base font-semibold">Niente di scaduto o in scadenza tra oggi e domani.</p>
           )}
           {storico.length === 0 && !loadingStorico && (
-            <div className={`bg-surface border border-surface-light rounded-[32px] p-12 text-center`}>
-              <History size={40} className="mx-auto mb-4 text-gray-500" />
-              <p className="text-gray-500 font-bold">Nessuna etichetta stampata.</p>
-              <p className="text-gray-600 text-sm mt-1">Le etichette appaiono qui dopo la stampa.</p>
-            </div>
+            <Vuoto icona={<History size={52} strokeWidth={1.4} />} titolo="Nessuna etichetta stampata" testo="Le etichette complete compaiono qui dopo la stampa." />
           )}
-          <div className="space-y-3">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
             {(scadFilter === 'urgenti' ? urgenti : ordinaPerScadenza(storico)).map(et => {
               const prod = prodotti.find(p => p.id === et.prodotto_id);
               // date locali YYYY-MM-DD: il giorno di scadenza è ancora valido fino a sera
@@ -817,102 +651,140 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
               const isScaduto = stato === 'scaduto';
               const isInScadenza = stato === 'oggi' || stato === 'domani';
               return (
-                <div key={et.id} className={`bg-surface border ${isScaduto ? 'border-rose-500/40' : isInScadenza ? 'border-amber-500/40' : 'border-surface-light'} rounded-[20px] p-4 flex items-start gap-4`}>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="text-white font-black text-base">{prod?.nome_prodotto || et.prodotto_id}</h4>
-                      {isScaduto && <span className="text-[10px] font-black bg-rose-500/20 text-rose-400 px-2 py-0.5 rounded-full">SCADUTO</span>}
-                      {isInScadenza && <span className="text-[10px] font-black bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded-full">{stato === 'oggi' ? 'SCADE OGGI' : 'SCADE DOMANI'}</span>}
-                    </div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs font-bold text-gray-500">
-                      <span className="font-mono text-gold text-[11px]">{et.lotto}</span>
-                      <span>Prep: {et.data_preparazione ? new Date(et.data_preparazione).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'}</span>
-                      <span className={isScaduto ? 'text-rose-400' : isInScadenza ? 'text-amber-400' : ''}>
-                        Scad: {et.data_scadenza ? new Date(et.data_scadenza).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—'}
-                      </span>
-                    </div>
+                <div key={et.id} className={`rounded-[20px] border bg-surface p-4 ${isScaduto ? 'border-rose-500/50' : isInScadenza ? 'border-amber-500/40' : 'border-surface-light'}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <h4 className="text-[17px] font-bold leading-snug min-w-0">{prod?.nome_prodotto || 'Prodotto eliminato'}</h4>
+                    {isScaduto && <span className="shrink-0 text-sm font-bold bg-[#4A1717] text-[#FCA5A5] px-3 py-1 rounded-full">Scaduto</span>}
+                    {isInScadenza && <span className="shrink-0 text-sm font-bold bg-[#43330D] text-[#FCD34D] px-3 py-1 rounded-full">{stato === 'oggi' ? 'Scade oggi' : 'Scade domani'}</span>}
+                  </div>
+                  <p className={`mt-1 text-base font-semibold ${isScaduto ? 'text-rose-300' : isInScadenza ? 'text-amber-300' : 'text-gray-200'}`}>
+                    Scadenza {et.data_scadenza ? new Date(et.data_scadenza).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—'}
+                  </p>
+                  <p className="mt-1 text-sm text-gray-400 flex flex-wrap gap-x-3">
+                    <span>Preparato {et.data_preparazione ? new Date(et.data_preparazione).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'}</span>
+                    <span className="font-mono text-gold">{et.lotto}</span>
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {/* ── Ricette ──────────────────────────────────────────── */}
+      {subTab === 'recipes' && (
+        <>
+          <button onClick={() => { resetForm(); setFoglio('ricetta'); }} className={`${btnOro} h-14 px-5 text-[17px] flex items-center justify-center gap-2 sm:self-start`}><Plus size={21} /> Nuova ricetta</button>
+          {prodotti.length === 0 && <Vuoto icona={<BookOpen size={52} strokeWidth={1.4} />} titolo="Nessuna ricetta" testo="Aggiungi le preparazioni: l’etichetta si compilerà da sola." />}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+            {prodotti.map(p => {
+              const linkedFornitori = (prodottiFornitori[p.id] || []).map(fid => fornitori.find(f => f.id === fid)).filter(Boolean) as HaccpFornitore[];
+              return (
+                <div key={p.id} className={`${riquadro} p-4 flex items-start gap-3`}>
+                  <div className="flex-1 min-w-0 text-[15px] text-gray-300">
+                    <h4 className="text-[17px] font-bold text-white leading-snug">{p.nome_prodotto}</h4>
+                    <p>Scade in <span className="font-semibold text-amber-300">{p.giorni_scadenza} {p.giorni_scadenza === 1 ? 'giorno' : 'giorni'}</span>{p.conservazione && `, ${p.conservazione}`}</p>
+                    {p.allergeni && <p>Allergeni: <span className="font-semibold text-rose-300">{p.allergeni}</span></p>}
+                    {p.ingredienti && <p className="text-gray-400 line-clamp-2">{p.ingredienti}</p>}
+                    {linkedFornitori.length > 0 && <p className="text-gray-400 flex items-center gap-1.5"><Truck size={15} className="shrink-0" /> {linkedFornitori.map(f => f.nome).join(', ')}</p>}
+                  </div>
+                  <div className="flex gap-2 shrink-0">
+                    <button onClick={() => editProdotto(p)} aria-label={`Modifica ${p.nome_prodotto}`} className={btnTesta}><Pencil size={19} /></button>
+                    <button onClick={() => deleteProdotto(p.id)} aria-label={`Elimina ${p.nome_prodotto}`} className={btnElimina}><Trash2 size={19} /></button>
                   </div>
                 </div>
               );
             })}
           </div>
-        </div>
+        </>
       )}
 
-      {/* Fornitori sub-tab */}
+      {/* ── Fornitori ────────────────────────────────────────── */}
       {subTab === 'fornitori' && (
-        <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
-          <div className={`xl:col-span-2 bg-surface border border-surface-light rounded-[32px] p-6 h-fit`}>
-            <h3 className="text-lg font-black italic uppercase tracking-tighter text-white mb-6">
-              {fornEditId ? 'Modifica Fornitore' : 'Nuovo Fornitore'}
-            </h3>
-            <div className="space-y-4">
-              <div>
-                <label className="text-[10px] font-black text-gray-400 tracking-widest uppercase mb-1.5 block">Nome *</label>
-                <input type="text" value={fNome} onChange={e => setFNome(e.target.value)} className="w-full bg-charcoal border border-surface-light rounded-2xl p-3.5 text-white font-bold text-sm outline-none focus:border-gold transition-colors" placeholder="es. Agricola Rossi" />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-[10px] font-black text-gray-400 tracking-widest uppercase mb-1.5 block">P. IVA</label>
-                  <input type="text" value={fPiva} onChange={e => setFPiva(e.target.value)} className="w-full bg-charcoal border border-surface-light rounded-2xl p-3.5 text-white font-bold text-sm outline-none focus:border-gold transition-colors" placeholder="IT01234567890" />
-                </div>
-                <div>
-                  <label className="text-[10px] font-black text-gray-400 tracking-widest uppercase mb-1.5 block">Telefono</label>
-                  <input type="text" value={fTel} onChange={e => setFTel(e.target.value)} className="w-full bg-charcoal border border-surface-light rounded-2xl p-3.5 text-white font-bold text-sm outline-none focus:border-gold transition-colors" placeholder="+39 333 1234567" />
-                </div>
-              </div>
-              <div>
-                <label className="text-[10px] font-black text-gray-400 tracking-widest uppercase mb-1.5 block">Indirizzo</label>
-                <input type="text" value={fInd} onChange={e => setFInd(e.target.value)} className="w-full bg-charcoal border border-surface-light rounded-2xl p-3.5 text-white font-bold text-sm outline-none focus:border-gold transition-colors" placeholder="es. Via Roma 1, Milano" />
-              </div>
-              <div>
-                <label className="text-[10px] font-black text-gray-400 tracking-widest uppercase mb-1.5 block">Note</label>
-                <textarea value={fNote} onChange={e => setFNote(e.target.value)} rows={2} className="w-full bg-charcoal border border-surface-light rounded-2xl p-3.5 text-white font-bold text-sm outline-none focus:border-gold transition-colors resize-none" placeholder="es. Prodotti biologici certificati" />
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button onClick={saveFornitore} className="flex-1 bg-gold hover:bg-gold-hover text-black font-black py-3.5 rounded-2xl flex items-center justify-center gap-2 transition-all active:scale-[0.98] shadow-lg">
-                  <Save size={18} /> {fornEditId ? 'AGGIORNA' : 'SALVA FORNITORE'}
-                </button>
-                {fornEditId && (
-                  <button onClick={resetFornForm} className="px-4 rounded-2xl border border-surface-light text-gray-400 hover:text-white font-bold text-xs transition-all">
-                    <X size={18} />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="xl:col-span-3 space-y-3">
-            {fornitori.length === 0 && (
-              <div className={`bg-surface border border-surface-light rounded-[32px] p-12 text-center`}>
-                <Truck size={40} className="mx-auto mb-4 text-gray-500" />
-                <p className="text-gray-500 font-bold">Nessun fornitore salvato.</p>
-                <p className="text-gray-600 text-sm mt-1">Aggiungi un fornitore usando il form a fianco.</p>
-              </div>
-            )}
+        <>
+          <button onClick={() => { resetFornForm(); setFoglio('fornitore'); }} className={`${btnOro} h-14 px-5 text-[17px] flex items-center justify-center gap-2 sm:self-start`}><Plus size={21} /> Nuovo fornitore</button>
+          {fornitori.length === 0 && <Vuoto icona={<Truck size={52} strokeWidth={1.4} />} titolo="Nessun fornitore" testo="Servono per le ricette e per la lista da ordinare in magazzino." />}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
             {fornitori.map(f => (
-              <div key={f.id} className={`bg-surface border border-surface-light rounded-[24px] p-5 flex items-start gap-4 hover:border-gold/30 transition-all group`}>
-                <div className="flex-1 min-w-0">
-                  <h4 className="text-white font-black italic text-lg uppercase tracking-tighter">{f.nome}</h4>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-xs font-bold text-gray-500">
-                    {f.partita_iva && <span>P.IVA: {f.partita_iva}</span>}
-                    {f.telefono && <span>Tel: {f.telefono}</span>}
-                    {f.indirizzo && <span>{f.indirizzo}</span>}
-                  </div>
-                  {f.note && <p className="text-gray-500 text-xs mt-1">{f.note}</p>}
+              <div key={f.id} className={`${riquadro} p-4 flex items-start gap-3`}>
+                <div className="flex-1 min-w-0 text-[15px] text-gray-300">
+                  <h4 className="text-[17px] font-bold text-white leading-snug">{f.nome}</h4>
+                  {f.telefono && <p><a href={`tel:${f.telefono.replace(/\s/g, '')}`} className="inline-flex items-center min-h-[44px] font-semibold text-gold">{f.telefono}</a></p>}
+                  {f.partita_iva && <p>P. IVA {f.partita_iva}</p>}
+                  {f.indirizzo && <p>{f.indirizzo}</p>}
+                  {f.note && <p className="text-gray-400">{f.note}</p>}
                 </div>
                 <div className="flex gap-2 shrink-0">
-                  <button onClick={() => editFornitore(f)} className={`p-2.5 bg-charcoal text-gray-500 hover:text-white rounded-xl transition-all`}>
-                    <Edit2 size={16} />
-                  </button>
-                  <button onClick={() => deleteFornitore(f.id)} className="p-2.5 bg-charcoal text-gray-500 hover:text-red-400 rounded-xl transition-all">
-                    <Trash2 size={16} />
-                  </button>
+                  <button onClick={() => editFornitore(f)} aria-label={`Modifica ${f.nome}`} className={btnTesta}><Pencil size={19} /></button>
+                  <button onClick={() => deleteFornitore(f.id)} aria-label={`Elimina ${f.nome}`} className={btnElimina}><Trash2 size={19} /></button>
                 </div>
               </div>
             ))}
           </div>
-        </div>
+        </>
+      )}
+
+      {foglio === 'ricetta' && (
+        <Foglio
+          centrato
+          titolo={editingId ? 'Modifica ricetta' : 'Nuova ricetta'}
+          onChiudi={() => { setFoglio(null); resetForm(); }}
+          piede={<button onClick={saveProdotto} className={`${btnOro} flex-1 h-14 text-[17px]`}>Salva ricetta</button>}
+        >
+          <Campo nome="Nome">
+            <input type="text" value={formNome} onChange={e => setFormNome(e.target.value)} className={campo} placeholder="es. Acciughe sotto sale" />
+          </Campo>
+          <Campo nome="Ingredienti">
+            <textarea value={formIngredienti} onChange={e => setFormIngredienti(e.target.value)} rows={3} className={`${campo} resize-none`} placeholder="es. Acciughe, Sale marino. Può contenere lische." />
+          </Campo>
+          <Campo nome="Allergeni">
+            <input type="text" value={formAllergeni} onChange={e => setFormAllergeni(e.target.value)} className={campo} placeholder="es. Pesce, Latte" />
+          </Campo>
+          <div className="grid grid-cols-2 gap-3">
+            <Campo nome="Giorni di durata">
+              <input type="number" inputMode="numeric" min={1} value={formGiorni} onChange={e => setFormGiorni(Math.max(1, parseInt(e.target.value) || 1))} className={campo} />
+            </Campo>
+            <Campo nome="Conservazione">
+              <input type="text" value={formConservazione} onChange={e => setFormConservazione(e.target.value)} className={campo} placeholder="es. Frigo 0/+6°C" />
+            </Campo>
+          </div>
+          <Campo nome="Fornitori" gruppo>
+            {fornitori.length === 0 ? (
+              <p className="text-[15px] text-gray-400">Nessun fornitore: si aggiungono nella scheda Fornitori.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {fornitori.map(f => (
+                  <button key={f.id} onClick={() => toggleFornitoreId(f.id)} aria-pressed={formFornitoriIds.includes(f.id)} className={scelta(formFornitoriIds.includes(f.id))}>{f.nome}</button>
+                ))}
+              </div>
+            )}
+          </Campo>
+        </Foglio>
+      )}
+
+      {foglio === 'fornitore' && (
+        <Foglio
+          centrato
+          titolo={fornEditId ? 'Modifica fornitore' : 'Nuovo fornitore'}
+          onChiudi={() => { setFoglio(null); resetFornForm(); }}
+          piede={<button onClick={saveFornitore} className={`${btnOro} flex-1 h-14 text-[17px]`}>Salva fornitore</button>}
+        >
+          <Campo nome="Nome">
+            <input type="text" value={fNome} onChange={e => setFNome(e.target.value)} className={campo} placeholder="es. Agricola Rossi" />
+          </Campo>
+          <Campo nome="Telefono">
+            <input type="tel" value={fTel} onChange={e => setFTel(e.target.value)} className={campo} placeholder="es. 333 1234567" />
+          </Campo>
+          <Campo nome="P. IVA">
+            <input type="text" value={fPiva} onChange={e => setFPiva(e.target.value)} className={campo} placeholder="es. 01234567890" />
+          </Campo>
+          <Campo nome="Indirizzo">
+            <input type="text" value={fInd} onChange={e => setFInd(e.target.value)} className={campo} placeholder="es. Via Roma 1, Milano" />
+          </Campo>
+          <Campo nome="Note">
+            <textarea value={fNote} onChange={e => setFNote(e.target.value)} rows={2} className={`${campo} resize-none`} placeholder="es. Consegna il martedì" />
+          </Campo>
+        </Foglio>
       )}
     </div>
   );
@@ -920,7 +792,7 @@ export default function HaccpView({ isEmbedded }: HaccpViewProps) {
   if (!isEmbedded) {
     return (
       <div className="min-h-screen bg-charcoal text-white font-sans">
-        <div className="max-w-6xl mx-auto px-4 md:px-8 py-6">
+        <div className="max-w-6xl mx-auto px-4 md:px-8 pt-4 pb-8">
           {content}
         </div>
       </div>
