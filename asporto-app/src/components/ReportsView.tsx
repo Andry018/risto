@@ -8,6 +8,7 @@ import { MOCK_ORDERS } from '../lib/MockData';
 import { LayoutDashboard, TrendingUp, ShoppingBag, DollarSign, Clock, Package, Award, FileText, LogOut, AlertTriangle, ArrowUpRight, ArrowDownRight, Minus, Users, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { useConfirm } from './ConfirmModal';
 import { useToast } from './Toast';
+import RegistroSection from './admin/RegistroSection';
 
 type Period = 'today' | 'week' | 'month';
 
@@ -48,7 +49,7 @@ export default function ReportsView({ onNavigateHome }: { onNavigateHome?: () =>
   const [period, setPeriod] = useState<Period>('today');
   const [loading, setLoading] = useState(true);
   const [weekComparison, setWeekComparison] = useState<WeekComparison | null>(null);
-  const [view, setView] = useState<'stats' | 'turni'>('stats');
+  const [view, setView] = useState<'stats' | 'turni' | 'registro'>('stats');
   const [turniMonth, setTurniMonth] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -197,6 +198,7 @@ export default function ReportsView({ onNavigateHome }: { onNavigateHome?: () =>
             <div className="flex gap-1 bg-surface p-1.5 rounded-2xl border border-surface-light">
               <button onClick={() => setView('stats')} className={`px-4 py-2 rounded-xl font-black text-xs uppercase tracking-widest transition-all ${view === 'stats' ? 'bg-gold text-black shadow-lg' : 'text-gray-500 hover:text-white'}`}>Statistiche</button>
               <button onClick={() => setView('turni')} className={`px-4 py-2 rounded-xl font-black text-xs uppercase tracking-widest transition-all ${view === 'turni' ? 'bg-gold text-black shadow-lg' : 'text-gray-500 hover:text-white'}`}><Users size={13} className="inline mr-1" />Turni</button>
+              <button onClick={() => setView('registro')} className={`px-4 py-2 rounded-xl font-black text-xs uppercase tracking-widest transition-all ${view === 'registro' ? 'bg-gold text-black shadow-lg' : 'text-gray-500 hover:text-white'}`}>Registro</button>
             </div>
             {view === 'stats' && (
               <div className="flex gap-2 bg-surface p-1.5 rounded-2xl border border-surface-light">
@@ -212,6 +214,9 @@ export default function ReportsView({ onNavigateHome }: { onNavigateHome?: () =>
           </div>
         </header>
 
+        {view === 'registro' && <RegistroSection />}
+
+        <div hidden={view === 'registro'}>
         {/* KPI Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
           <div className="bg-surface border border-surface-light rounded-[32px] p-8">
@@ -556,6 +561,7 @@ export default function ReportsView({ onNavigateHome }: { onNavigateHome?: () =>
         <footer className="text-center py-8">
           <p className="text-[10px] font-bold text-gray-600 uppercase tracking-[0.5em]">Il Girasole · Reports</p>
         </footer>
+        </div>
       </div>
     </div>
   );
