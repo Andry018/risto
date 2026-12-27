@@ -117,6 +117,8 @@ export interface Database {
           sala: string;
           note: string | null;
           allergie: string;
+          nome_intero: string | null;
+          diviso_da: string | null;
           created_at: string;
         };
         Insert: {
@@ -130,6 +132,8 @@ export interface Database {
           sala?: string;
           note?: string | null;
           allergie?: string;
+          nome_intero?: string | null;
+          diviso_da?: string | null;
           created_at?: string;
         };
         Update: {
@@ -143,6 +147,8 @@ export interface Database {
           sala?: string;
           note?: string | null;
           allergie?: string;
+          nome_intero?: string | null;
+          diviso_da?: string | null;
           created_at?: string;
         };
       };

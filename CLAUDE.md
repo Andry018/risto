@@ -54,6 +54,8 @@ Lingua del progetto: **italiano** (UI, commenti, commit).
   `totale`. L'ordine diventa COMPLETATO solo a saldo.
 - **Chiudi tavolo** registra la vendita; solo **Libera tavolo** (cassa, tablet e telefono, sempre con PIN) cancella la comanda.
 - Il telefono del cameriere **non incassa** (niente tap to pay): contanti, carta e conto diviso solo da cassa e tablet.
+- **Tavoli divisi** (`src/lib/tavoliDivisi.ts`): un tavolo `RECTANGLE` si divide con la rpc `dividi_tavolo` (il 6 diventa 6A e nasce 6B) e si riunisce
+  con `riunisci_tavolo`. Le metà sono righe normali di `tavoli`, riconoscibili da `nome_intero`: mai crearle, rinominarle o eliminarle a mano.
 - La comanda esce tutta insieme: le uscite dividono i piatti sul foglio, non sono invii separati.
 - IVA di default 10%.
 - `menu-lite.html` deve restare ES5 (niente `const`/arrow/template string/fetch): gira sui browser vecchi del Kindle.

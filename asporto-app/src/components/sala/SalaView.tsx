@@ -8,6 +8,7 @@ import { useSala } from '../../hooks/useSala';
 import { SALE, salaDi } from '../../lib/salas';
 import { confirmedFor, pickReservation, syncTableReservationStatus } from '../../lib/tableReservations';
 import { minutiDa, nomeCorto, STATO_TAVOLO, statoTavolo, type StatoTavolo } from '../../lib/tableStatus';
+import { cambiaDivisione, divisionePossibile } from '../../lib/tavoliDivisi';
 import { parseAperturaFromNote, setAperturaInNote, clearAperturaInNote } from '../../lib/tableUtils';
 import { useToast } from '../Toast';
 import { usePrompt } from '../PromptModal';
@@ -39,6 +40,8 @@ export default function SalaView() {
   const [vista, setVista] = useState<'mappa' | 'griglia'>(() => (localStorage.getItem(VISTA_KEY) === 'griglia' ? 'griglia' : 'mappa'));
   /** In attesa che si tocchi un tavolo libero: per spostare un conto, o per dare un tavolo a una prenotazione */
   const [attesa, setAttesa] = useState<{ sposta: Tavolo } | { assegna: Reservation } | null>(null);
+
+  const [dividendo, setDividendo] = useState(false);
 
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 10_000);
@@ -116,6 +119,20 @@ export default function SalaView() {
     void aggiorna();
   }
 
+  /** 6 → 6A e 6B, o il contrario */
+  async function dividi(t: Tavolo, prenotazione?: Reservation) {
+    setDividendo(true);
+    const r = await cambiaDivisione(t);
+    await aggiorna();
+    setDividendo(false);
+    if (!r.ok) { addToast({ type: 'warning', title: t.nome, message: r.messaggio, duration: 5000 }); return; }
+    scegli({ tavolo: r.id });
+    addToast({
+      type: 'success', title: t.nome_intero ? 'Tavoli riuniti' : 'Tavolo diviso', duration: 4000,
+      message: !t.nome_intero && prenotazione ? `${r.messaggio}. ${prenotazione.nome} resta sul primo.` : r.messaggio,
+    });
+  }
+
   const allaCassa = (t: Tavolo) => navigate(`/pos?tableId=${t.id}&tableName=${encodeURIComponent(t.nome)}&da=sala`);
 
   async function apri(t: Tavolo, coperti: number, r?: Reservation) {
@@ -139,6 +156,7 @@ export default function SalaView() {
   const cambiaVista = (v: 'mappa' | 'griglia') => { setVista(v); try { localStorage.setItem(VISTA_KEY, v); } catch { /* vale per questa volta */ } };
 
   const vistaTavolo = tavolo && vede(tavolo);
+  const divisione = tavolo && divisionePossibile(tavolo);
   const conto = contoId ? ordini.find(o => o.id === contoId) : undefined;
   const titoloConto = conto?.nome_cliente ?? 'Conto';
 
@@ -189,6 +207,7 @@ export default function SalaView() {
               onAggiungi={() => allaCassa(vistaTavolo.tavolo)}
               onSposta={() => setAttesa({ sposta: vistaTavolo.tavolo })}
               onApri={c => void apri(vistaTavolo.tavolo, c, vistaTavolo.prenotazione)}
+              divisione={divisione ? { nome: divisione.nome, onCambia: () => void dividi(vistaTavolo.tavolo, vistaTavolo.prenotazione), inCorso: dividendo } : undefined}
               onSalvaOrdine={salvaOrdine}
               onSaldato={() => { libera(vistaTavolo.tavolo, vistaTavolo.ordine?.id); deseleziona(); }}
               onElimina={() => { eliminaOrdini({ nome_cliente: vistaTavolo.tavolo.nome }); libera(vistaTavolo.tavolo); deseleziona(); }}

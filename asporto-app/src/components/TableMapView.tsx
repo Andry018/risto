@@ -11,6 +11,7 @@ import { toLocalISODate } from '../lib/dateUtils';
 
 import { SALE } from '../lib/salas';
 import { STATO_TAVOLO, statoTavolo, minutiDa, durataBreve, nomeCorto, type StatoTavolo } from '../lib/tableStatus';
+import { cambiaDivisione, divisionePossibile } from '../lib/tavoliDivisi';
 import { syncManager } from '../lib/OfflineSync';
 import { confirmedFor, pickReservation, desiredTableState, syncTableReservationStatus } from '../lib/tableReservations';
 
@@ -152,6 +153,8 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
    }
 
   const deleteTable = async (id: string) => {
+    const intero = tavoli.find(t => t.id === id)?.nome_intero;
+    if (intero) { addToast({ type: 'warning', title: 'Tavolo diviso', message: `Prima riunisci ${intero}, poi eliminalo.` }); return; }
     const ok = await confirm({ title: 'Elimina tavolo', message: 'Sei sicuro di voler eliminare questo tavolo?', destructive: true });
     if (!ok) return;
     if (!IS_DEMO_MODE && supabase) {
@@ -160,9 +163,17 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
     setTavoli(prev => prev.filter(t => t.id !== id));
   };
 
+  const dividiTavolo = async (t: Tavolo) => {
+    setQuickCoversModal(null);
+    const r = await cambiaDivisione(t);
+    await fetchTavoli();
+    addToast({ type: r.ok ? 'success' : 'warning', title: !r.ok ? t.nome : t.nome_intero ? 'Tavoli riuniti' : 'Tavolo diviso', message: r.messaggio });
+  };
+
   const addTable = async () => {
     if (!supabase) return;
-    const existingNames = tavoli.map(t => t.nome);
+    // Anche i nomi dei tavoli divisi: riunendoli tornano a esistere
+    const existingNames = tavoli.flatMap(t => (t.nome_intero ? [t.nome, t.nome_intero] : [t.nome]));
     let suggest = 1;
     while (existingNames.includes(`Tavolo ${suggest}`)) suggest++;
     const name = await prompt({ title: 'Nuovo tavolo', message: 'Inserisci il nome del tavolo:', defaultValue: `Tavolo ${suggest}` });
@@ -668,6 +679,11 @@ export default function TableMapView({ onSelectTable, freedTableIds, onNavigateH
               >
                 {tableReservation(quickCoversModal.id) ? 'MODIFICA PRENOTAZIONE' : 'PRENOTAZIONE'}
               </button>
+              {divisionePossibile(quickCoversModal) && (
+                <button onClick={() => void dividiTavolo(quickCoversModal)} className="w-full bg-charcoal border border-surface-light text-white font-bold py-4 rounded-2xl text-base active:scale-95 transition-all">
+                  {divisionePossibile(quickCoversModal)?.nome}
+                </button>
+              )}
               <button onClick={() => setQuickCoversModal(null)} className="text-gray-500 font-black text-xs uppercase tracking-widest py-2">Annulla</button>
             </div>
           </div>

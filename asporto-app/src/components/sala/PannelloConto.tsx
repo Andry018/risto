@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, ArrowLeft, DoorOpen, Minus, Percent, Plus, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, DoorOpen, Minus, Percent, Plus, SquareSplitHorizontal, X } from 'lucide-react';
 import type { CustomizedItem, Order, Pagamento, Reservation, Tavolo } from '../../types/entities';
 import { supabase, IS_DEMO_MODE } from '../../lib/supabase';
 import { syncManager } from '../../lib/OfflineSync';
@@ -35,6 +35,8 @@ interface Props {
   onAggiungi: () => void;
   onSposta: () => void;
   onApri: (coperti: number) => void;
+  /** Dividi in due un tavolo grande, o riunisci le due metà. Assente = non si può */
+  divisione?: { nome: string; onCambia: () => void; inCorso: boolean };
   onSalvaOrdine: (ordine: Order, updates: Partial<Order>, incasso?: Pagamento) => void;
   /** Conto saldato (o tavolo senza comanda da liberare) */
   onSaldato: () => void;
@@ -63,7 +65,7 @@ async function contoCambiato(o: Order): Promise<boolean> {
 }
 
 export default function PannelloConto(props: Props) {
-  const { titolo, tavolo, ordine, mins, prenotazione, urgenti, onChiudi, onAggiungi, onSposta, onApri, onSalvaOrdine, onSaldato, onElimina } = props;
+  const { titolo, tavolo, ordine, mins, prenotazione, urgenti, onChiudi, onAggiungi, onSposta, onApri, divisione, onSalvaOrdine, onSaldato, onElimina } = props;
   const { addToast } = useToast();
   const { confirm } = useConfirm();
   const [modo, setModo] = useState<Modo>('conto');
@@ -204,6 +206,9 @@ export default function PannelloConto(props: Props) {
                 <button key={n} onClick={() => setCoperti(n)} aria-pressed={coperti === n} className={`h-14 rounded-2xl border text-xl font-semibold active:scale-95 ${coperti === n ? 'bg-white border-white text-black' : 'bg-surface-light/60 border-surface-light text-white'}`}>{n}</button>
               ))}
             </div>
+            {divisione && (
+              <button onClick={divisione.onCambia} disabled={divisione.inCorso} className={`${btn} shrink-0 h-14 px-4 text-[17px] flex items-center justify-center gap-2.5`}><SquareSplitHorizontal size={20} /> {divisione.nome}</button>
+            )}
           </div>
           <button onClick={() => onApri(coperti)} className={`${btnOro} shrink-0 h-16 text-xl`}>{prenotazione ? 'Check-in e apri' : 'Apri tavolo'}</button>
         </>

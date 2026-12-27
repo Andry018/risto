@@ -15,6 +15,7 @@ import { calculateItemPrice, roundCents } from '../lib/priceUtils';
 import { giaPagato } from '../lib/conto';
 import { conCoperti, COPERTO } from '../lib/coperti';
 import { durataBreve, minutiDa } from '../lib/tableStatus';
+import { cambiaDivisione, divisionePossibile } from '../lib/tavoliDivisi';
 import { euro } from './sala/ui';
 import { baseDa, nonInviati, riallinea, type BaseComanda } from '../lib/comanda';
 import { applySconto, scontoFromOrder, scontoLabel, scontoToOrder, NESSUNO_SCONTO, type Sconto } from '../lib/sconto';
@@ -791,6 +792,22 @@ export default function WaiterMobileView() {
     void fetchReservationsForDate();
   };
 
+  /** 6 → 6A e 6B, o il contrario: si torna alla sala, dove si vedono i tavoli nuovi. */
+  const dividiTavolo = async (t: Tavolo, prenotazione?: Reservation) => {
+    // Una bozza sta sull'id del tavolo: riunendo le metà quella della B andrebbe persa
+    const conBozza = t.nome_intero && tables.find(x => x.nome_intero === t.nome_intero && tableDrafts[x.id]);
+    if (conBozza) { toast.addToast({ type: 'warning', title: conBozza.nome, message: 'Ci sono piatti in bozza: inviali o toglili prima di riunire.', duration: 5000 }); return; }
+    setTransferBusy(true);
+    const r = await cambiaDivisione(t);
+    await fetchTables();
+    setTransferBusy(false);
+    setFoglio(null);
+    toast.addToast({
+      type: r.ok ? 'success' : 'warning', title: !r.ok ? t.nome : t.nome_intero ? 'Tavoli riuniti' : 'Tavolo diviso', duration: 4000,
+      message: r.ok && !t.nome_intero && prenotazione ? `${r.messaggio}. ${prenotazione.nome} resta sul primo.` : r.messaggio,
+    });
+  };
+
   /** Trasferisce ordini aperti, bozza e coperti dal tavolo sorgente al tavolo destinazione. */
   const handleTransferTable = async (from: Tavolo, to: Tavolo) => {
     if (to.status !== 'LIBERO') {
@@ -1155,6 +1172,7 @@ export default function WaiterMobileView() {
   };
   const sottoTavolo = (t: Tavolo) => `${t.clienti || 0} ${t.clienti === 1 ? 'coperto' : 'coperti'}${quando(t)}`;
   const tavoloFoglio = foglio && (selectedTable?.id === foglio.id ? selectedTable : tables.find(t => t.id === foglio.id));
+  const divisioneFoglio = tavoloFoglio && divisionePossibile(tavoloFoglio);
   const pranzo = !!currentUser && hasTurno(currentUser.id, toLocalISODate(), 'pranzo');
   const sera = !!currentUser && hasTurno(currentUser.id, toLocalISODate(), 'sera');
 
@@ -1264,6 +1282,7 @@ export default function WaiterMobileView() {
         ) : foglio.tipo === 'apri' ? (
           <FoglioCoperti
             key={foglio.id} apertura tavolo={tavoloFoglio} iniziali={foglio.coperti} prenotazione={foglio.prenotazione}
+            divisione={divisioneFoglio ? { nome: divisioneFoglio.nome, onCambia: () => void dividiTavolo(tavoloFoglio, foglio.prenotazione), inCorso: transferBusy } : undefined}
             onConferma={n => void openTable(tavoloFoglio, n, foglio.prenotazione)}
             onPrenotazione={() => openReservation(foglio.prenotazione, tavoloFoglio)}
             onChiudi={() => setFoglio(null)}

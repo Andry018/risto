@@ -41,6 +41,10 @@ export interface Tavolo {
   note?: string;
   /** avviso allergie per la cucina: si azzera da solo (trigger DB) quando il tavolo torna libero */
   allergie?: string;
+  /** solo sulle metà di un tavolo diviso (6A, 6B): nome del tavolo intero */
+  nome_intero?: string | null;
+  /** solo sulla metà B: id della A */
+  diviso_da?: string | null;
   created_at?: string;
 }
 

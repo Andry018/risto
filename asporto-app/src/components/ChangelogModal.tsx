@@ -16,6 +16,20 @@ interface ChangeEntry {
 
 const CHANGELOG: ChangeEntry[] = [
   {
+    version: '2.7.0',
+    date: '2026-12-28',
+    type: 'feature',
+    title: 'Tavoli grandi divisi in due',
+    description: 'Un tavolo rettangolare diventa due tavoli piccoli, per esempio 6A e 6B, e poi si riunisce',
+    details: [
+      'Tocca il tavolo libero e poi "Dividi in 6A e 6B": da telefono, tablet e mappa',
+      'Le due metà hanno coperti, comanda e conto separati',
+      'Per tornare indietro: tocca una metà libera e poi "Riunisci il tavolo 6". Devono essere libere tutte e due',
+      'Una prenotazione resta sulla prima metà; riunendo, le prenotazioni delle due metà tornano sul tavolo intero',
+      'Cassa: dopo Invia tornano subito i pulsanti per inviare ancora o chiudere il conto',
+    ],
+  },
+  {
     version: '2.6.0',
     date: '2026-12-28',
     type: 'improvement',

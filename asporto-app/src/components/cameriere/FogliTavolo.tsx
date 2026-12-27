@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { AlertTriangle, ArrowRightLeft, Clock, DoorOpen, Minus, Plus, Printer, Receipt, Trash2, Users } from 'lucide-react';
+import { AlertTriangle, ArrowRightLeft, Clock, DoorOpen, Minus, Plus, Printer, Receipt, SquareSplitHorizontal, Trash2, Users } from 'lucide-react';
 import type { Reservation, Tavolo } from '../../types/entities';
 import { SALE, salaDi } from '../../lib/salas';
 import { nomeCorto } from '../../lib/tableStatus';
@@ -35,8 +35,11 @@ export function AzioniTavolo({ tavolo, sotto, onAzione, onChiudi }: { tavolo: Ta
 const VELOCI = Array.from({ length: 12 }, (_, i) => i + 1);
 
 /** Numero di coperti: apre un tavolo oppure corregge un tavolo già aperto. */
-export function FoglioCoperti({ tavolo, iniziali, apertura, prenotazione, onConferma, onPrenotazione, onChiudi }: {
-  tavolo: Tavolo; iniziali: number; apertura: boolean; prenotazione?: Reservation; onConferma: (n: number) => void; onPrenotazione?: () => void; onChiudi: () => void;
+export function FoglioCoperti({ tavolo, iniziali, apertura, prenotazione, divisione, onConferma, onPrenotazione, onChiudi }: {
+  tavolo: Tavolo; iniziali: number; apertura: boolean; prenotazione?: Reservation;
+  /** Dividi in due un tavolo grande, o riunisci le due metà. Assente = non si può */
+  divisione?: { nome: string; onCambia: () => void; inCorso: boolean };
+  onConferma: (n: number) => void; onPrenotazione?: () => void; onChiudi: () => void;
 }) {
   const [n, setN] = useState(Math.max(1, iniziali));
   return (
@@ -57,6 +60,7 @@ export function FoglioCoperti({ tavolo, iniziali, apertura, prenotazione, onConf
         <span className="w-10 text-center text-[26px] font-bold text-amber-400 tabular-nums">{n}</span>
         <button onClick={() => setN(v => v + 1)} aria-label="Aumenta coperti" className="w-14 h-12 rounded-2xl bg-gold text-black flex items-center justify-center active:scale-90"><Plus size={22} strokeWidth={2.6} /></button>
       </div>
+      {divisione && <button onClick={divisione.onCambia} disabled={divisione.inCorso} className="shrink-0 h-14 rounded-2xl bg-surface-light text-white text-[17px] font-bold flex items-center justify-center gap-2.5 active:scale-[0.98] disabled:opacity-40"><SquareSplitHorizontal size={20} /> {divisione.nome}</button>}
       {onPrenotazione && <button onClick={onPrenotazione} className="shrink-0 h-14 rounded-2xl bg-[#123449] text-sky-300 text-[17px] font-bold active:scale-[0.98]">{prenotazione ? 'Vedi la prenotazione' : 'Prenota questo tavolo'}</button>}
     </Foglio>
   );
