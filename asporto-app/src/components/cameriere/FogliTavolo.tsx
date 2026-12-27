@@ -77,7 +77,7 @@ export function FoglioAllergie({ tavolo, onSalva, onChiudi }: { tavolo: Tavolo; 
   return (
     <Foglio
       titolo={`Allergie, ${tavolo.nome}`}
-      sotto="Esce sulle comande di cucina del tavolo"
+      sotto="Esce sui fogli di cucina e di sala del tavolo"
       onChiudi={onChiudi}
       piede={<>
         {tavolo.allergie && <button onClick={() => onSalva('')} className="h-16 px-5 rounded-2xl bg-[#4A1717] text-[#FCA5A5] text-[17px] font-bold active:scale-[0.97]">Togli</button>}
