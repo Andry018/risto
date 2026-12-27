@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { X, CheckCircle, Zap, Bug, TrendingUp, MessageSquare, Bell } from 'lucide-react';
-import { useConfirm } from './ConfirmModal';
-import Dialog from './Dialog';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import Foglio from './cameriere/Foglio';
 
 type ChangeType = 'feature' | 'fix' | 'improvement' | 'breaking';
 
@@ -16,8 +15,24 @@ interface ChangeEntry {
 
 const CHANGELOG: ChangeEntry[] = [
   {
+    version: '2.9.0',
+    date: '2026-12-27',
+    type: 'improvement',
+    title: 'Grafica nuova in tutta l\'app',
+    description: 'Cassa, prenotazioni, mappa, asporto, cucina, report, fatture, WhatsApp e menu dei clienti hanno lo stesso stile della sala',
+    details: [
+      'Scritte più grandi, pulsanti più facili da toccare, prezzi con la virgola',
+      'Prenotazioni: una sola finestra, uguale da libro, mappa e telefono; per eliminarne una si tocca "Modifica"',
+      'Mappa: a una prenotazione si può togliere il tavolo',
+      'Asporto: funziona anche dal telefono, con + e − per le quantità',
+      'Cucina: tocca il nome di un piatto per cambiarlo; "Tutto esaurito" chiede conferma',
+      'Report: le vendite per categoria sono divise davvero per categoria',
+      'Menu dei clienti: ora si vedono i vini della casa, che prima non comparivano',
+    ],
+  },
+  {
     version: '2.8.0',
-    date: '2026-12-28',
+    date: '2026-12-27',
     type: 'feature',
     title: 'Fogli stampati più chiari e completi',
     description: 'Comande, conti ed etichette non tagliano più niente: quello che non ci sta va a capo',
@@ -188,128 +203,30 @@ const CHANGELOG: ChangeEntry[] = [
   },
 ];
 
-const typeConfig: Record<ChangeType, { icon: typeof Zap; color: string; bg: string; label: string }> = {
-  feature:    { icon: Zap,        color: 'text-sky-400',     bg: 'bg-sky-500/10',     label: 'Novità' },
-  fix:        { icon: Bug,        color: 'text-emerald-400', bg: 'bg-emerald-500/10', label: 'Fix' },
-  improvement:{ icon: TrendingUp, color: 'text-amber-400',   bg: 'bg-amber-500/10',   label: 'Miglioria' },
-  breaking:   { icon: MessageSquare, color: 'text-red-400',  bg: 'bg-red-500/10',     label: 'Breaking' },
-};
+const TIPI: Record<ChangeType, string> = { feature: 'Novità', fix: 'Correzione', improvement: 'Miglioria', breaking: 'Cambiamento' };
 
 export default function ChangelogModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
-  const { confirm } = useConfirm();
-  const [expandedVersion, setExpandedVersion] = useState<string | null>(null);
-
+  const [aperta, setAperta] = useState<string | null>(null);
   if (!isOpen) return null;
-
   return (
-    <Dialog
-      open
-      onClose={onClose}
-      label="Changelog"
-      closeOnOverlay={false}
-      overlayClassName="z-[150] items-center p-4 bg-black/90 backdrop-blur-xl animate-in fade-in duration-200"
-      panelClassName="bg-surface border border-surface-light w-full max-w-2xl max-h-[85vh] rounded-[32px] shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200"
-    >
-        {/* Header */}
-        <div className="p-6 border-b border-surface-light bg-surface-light/5 flex justify-between items-start">
-          <div>
-            <h2 className="text-2xl font-black italic uppercase text-white tracking-tighter flex items-center gap-2">
-              <Bell size={28} className="text-gold" />
-              Changelog
-            </h2>
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-1">
-              Storico modifiche e nuove funzionalità
-            </p>
-          </div>
-          <button onClick={onClose} aria-label="Chiudi" className="p-2 bg-charcoal rounded-xl text-gray-400 hover:text-white border border-surface-light active:scale-90 transition">
-            <X size={20} />
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
-          {CHANGELOG.map((entry) => {
-            const config = typeConfig[entry.type];
-            const Icon = config.icon;
-            const isExpanded = expandedVersion === entry.version;
-            
-            return (
-              <div key={entry.version} className="border border-surface-light rounded-2xl overflow-hidden group">
-                <button
-                  onClick={() => setExpandedVersion(isExpanded ? null : entry.version)}
-                  className="w-full p-5 flex items-start gap-4 text-left transition-colors hover:bg-charcoal/50"
-                >
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${config.bg} ${config.color}`}>
-                    <Icon size={20} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-3 mb-1">
-                      <span className="text-xl font-black text-white">{entry.version}</span>
-                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${config.bg} ${config.color} border border-current/30`}>
-                        {config.label}
-                      </span>
-                      <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{entry.date}</span>
-                    </div>
-                    <p className="font-bold text-white text-base pr-8">{entry.title}</p>
-                    <p className="text-[11px] text-gray-400 mt-1">{entry.description}</p>
-                  </div>
-                  <div className="text-gold">
-                    {isExpanded ? <CheckCircle size={20} /> : <Zap size={20} className="rotate-45" />}
-                  </div>
-                </button>
-                
-                {isExpanded && entry.details && (
-                  <div className="border-t border-surface-light bg-charcoal/50 p-5 animate-in slide-in-from-top-2 duration-200">
-                    <ul className="space-y-2">
-                      {entry.details.map((detail, dIdx) => (
-                        <li key={dIdx} className="flex items-start gap-3 text-[11px] text-gray-300 leading-relaxed">
-                          <span className="text-gold shrink-0 mt-0.5">→</span>
-                          <span>{detail}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          {/* Version info */}
-          <div className="pt-4 border-t border-surface-light text-center">
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">Versione corrente</p>
-            <p className="text-lg font-black text-gold italic">2.1.0</p>
-            <p className="text-[10px] text-gray-400 mt-2">
-              Build: {new Date().toLocaleDateString('it-IT')}
-            </p>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="p-4 border-t border-surface-light bg-surface-light/5 flex justify-end gap-3">
-          <button
-            onClick={async () => {
-              const ok = await confirm({
-                title: 'Pulisci changelog locale?',
-                message: 'Questo rimuoverà il flag "nuova versione" e nasconderà il badge di notifica.',
-                confirmLabel: 'Sì, pulisci',
-                cancelLabel: 'Annulla',
-              });
-              if (ok) {
-                localStorage.removeItem('risto_changelog_seen');
-                onClose();
-              }
-            }}
-            className="px-4 py-2 bg-charcoal border border-surface-light text-gray-400 font-black text-[10px] uppercase tracking-widest rounded-xl hover:text-white hover:border-white/20 transition active:scale-95"
-          >
-            Segna come lette
-          </button>
-          <button
-            onClick={onClose}
-            className="px-6 py-2 bg-gold text-black font-black text-sm rounded-xl shadow-lg shadow-gold/20 hover:bg-gold-hover active:scale-95 transition"
-          >
-            Chiudi
-          </button>
-        </div>
-    </Dialog>
+    <Foglio titolo="Novità" sotto="Cosa è cambiato nell'app" onChiudi={onClose} centrato largo>
+      {CHANGELOG.map(voce => {
+        const espansa = aperta === voce.version;
+        const Freccia = espansa ? ChevronUp : ChevronDown;
+        return (
+          <article key={voce.version} className="rounded-[20px] bg-charcoal">
+            <button onClick={() => setAperta(espansa ? null : voce.version)} aria-expanded={espansa} className="w-full p-4 flex items-start gap-3 text-left">
+              <span className="flex-1 min-w-0">
+                <span className="block text-[15px] text-gray-400">{TIPI[voce.type]}, {new Date(`${voce.date}T12:00:00`).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+                <span className="block text-lg font-bold leading-tight">{voce.title}</span>
+                <span className="mt-0.5 block text-base text-gray-300">{voce.description}</span>
+              </span>
+              {voce.details && <Freccia size={22} className="mt-1 shrink-0 text-gray-300" />}
+            </button>
+            {espansa && voce.details && <ul className="px-4 pb-4 pl-9 list-disc flex flex-col gap-1.5 text-base marker:text-gold">{voce.details.map(d => <li key={d}>{d}</li>)}</ul>}
+          </article>
+        );
+      })}
+    </Foglio>
   );
 }

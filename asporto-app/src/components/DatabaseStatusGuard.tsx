@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Database, RefreshCw, AlertCircle, X, WifiOff, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, WifiOff, X } from 'lucide-react';
 import { supabase, IS_DEMO_MODE, toggleDemoMode } from '../lib/supabase';
+
+const BARRA = 'fixed top-0 inset-x-0 z-[200] px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] flex items-center gap-3 text-base shadow-2xl';
 
 interface Props {
   children: React.ReactNode;
@@ -67,79 +69,31 @@ export default function DatabaseStatusGuard({ children }: Props) {
 
   return (
     <>
-      {isOffline && (
-        <div className="fixed top-0 left-0 right-0 z-[210] flex items-center gap-3 px-4 py-2.5 text-sm font-semibold bg-amber-500/95 text-black shadow-lg backdrop-blur-sm">
-          <WifiOff size={17} className="shrink-0" />
-          <span className="flex-1">Rete assente — le modifiche verranno sincronizzate alla riconnessione.</span>
-        </div>
-      )}
-      {!isOffline && justReconnected && (
-        <div className="fixed top-0 left-0 right-0 z-[210] flex items-center gap-3 px-4 py-2.5 text-sm font-semibold bg-emerald-600/95 text-white shadow-lg backdrop-blur-sm">
-          <CheckCircle2 size={17} className="shrink-0" />
-          <span className="flex-1">Connessione ripristinata.</span>
-        </div>
+      {/* Non prende i tocchi: sotto c'è il pulsante per tornare indietro */}
+      {(isOffline || justReconnected) && (
+        <p role="status" className={`fixed top-[max(0.5rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-[210] w-max max-w-[calc(100vw-1.5rem)] pointer-events-none px-4 py-2.5 rounded-2xl shadow-2xl text-base font-bold flex items-center gap-2.5 ${isOffline ? 'bg-[#FCD34D] text-black' : 'bg-emerald-400 text-[#06281B]'}`}>
+          {isOffline ? <><WifiOff size={19} className="shrink-0" /> Senza rete: le modifiche partono appena torna</> : <><CheckCircle2 size={19} className="shrink-0" /> La rete è tornata</>}
+        </p>
       )}
       {IS_DEMO_MODE && (
-        <div className="fixed top-0 left-0 right-0 z-[200] flex items-center justify-between gap-3 px-4 py-2.5 text-xs font-bold bg-amber-500 text-black shadow-lg">
-          <div className="flex items-center gap-2">
-            <AlertCircle size={15} className="shrink-0" />
-            <span>Stai visualizzando la <strong>Modalità Demo</strong> (dati simulati offline).</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => toggleDemoMode(false)}
-            className="bg-black text-white hover:bg-neutral-800 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all shadow-md active:scale-95"
-          >
-            Usa Database Real-time
-          </button>
+        <div className={`${BARRA} bg-[#FCD34D] text-black`}>
+          <p className="flex-1 min-w-0 font-semibold">Modalità demo: i dati sono finti</p>
+          <button type="button" onClick={() => toggleDemoMode(false)} className="h-12 px-4 shrink-0 rounded-2xl bg-black text-white font-bold active:scale-[0.97]">Torna ai dati veri</button>
         </div>
       )}
       {showBanner && (
-        <div
-          className={`fixed top-0 left-0 right-0 z-[200] flex items-center gap-3 px-4 py-3 text-sm font-medium shadow-lg ${
-            dbIssue === 'not_configured'
-              ? 'bg-amber-950/95 text-amber-100 border-b border-amber-500/30'
-              : 'bg-red-950/95 text-red-100 border-b border-red-500/30'
-          }`}
-        >
-          <AlertCircle size={18} className="shrink-0 opacity-90" />
-          <div className="flex-1 min-w-0">
+        <div role="alert" className={`${BARRA} flex-wrap bg-[#4A1717] text-white`}>
+          <AlertCircle size={22} className="shrink-0 text-[#FCA5A5]" />
+          <p className="flex-1 min-w-[200px]">
             {dbIssue === 'not_configured' ? (
-              <span>
-                Backend non configurato: imposta{' '}
-                <code className="text-xs bg-black/30 px-1 rounded">VITE_SUPABASE_URL</code> e{' '}
-                <code className="text-xs bg-black/30 px-1 rounded">VITE_SUPABASE_ANON_KEY</code> per
-                la build di produzione, oppure avvia <code className="text-xs bg-black/30 px-1 rounded">npx supabase start</code> in locale.
-              </span>
-            ) : (
-              <span>
-                Impossibile contattare Supabase (rete o API spenta). L&apos;app resta utilizzabile; i
-                dati potrebbero non aggiornarsi.
-              </span>
-            )}
+              <>Database non configurato: mancano <code>VITE_SUPABASE_URL</code> e <code>VITE_SUPABASE_ANON_KEY</code> nella build.</>
+            ) : 'Il server non risponde. Puoi continuare, ma i dati potrebbero non essere aggiornati.'}
+          </p>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => void checkConnection()} className="h-12 px-4 rounded-2xl bg-white text-black font-bold active:scale-[0.97]">Riprova</button>
+            <button type="button" onClick={() => toggleDemoMode(true)} className="h-12 px-4 rounded-2xl bg-white/15 font-semibold active:scale-[0.97]">Demo</button>
+            <button type="button" onClick={() => setBannerDismissed(true)} aria-label="Chiudi" className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center active:scale-90"><X size={20} /></button>
           </div>
-          <button
-            type="button"
-            onClick={() => toggleDemoMode(true)}
-            className="shrink-0 flex items-center gap-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 px-3 py-1.5 text-xs font-black uppercase tracking-wide text-white"
-          >
-            <Database size={14} /> Demo
-          </button>
-          <button
-            type="button"
-            onClick={() => void checkConnection()}
-            className="shrink-0 flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-xs font-black uppercase tracking-wide"
-          >
-            <RefreshCw size={14} /> Riprova
-          </button>
-          <button
-            type="button"
-            onClick={() => setBannerDismissed(true)}
-            className="shrink-0 p-1.5 rounded-lg hover:bg-white/10 text-current opacity-70 hover:opacity-100"
-            aria-label="Chiudi"
-          >
-            <X size={18} />
-          </button>
         </div>
       )}
       {children}

@@ -168,7 +168,7 @@ export default function WaiterMobileView() {
         />
       ) : (
         <ContoTelefono
-          tavolo={selectedTable} sotto={sottoTavolo(selectedTable)} stato={<SyncStatusIndicator compact />}
+          tavolo={selectedTable} sotto={sottoTavolo(selectedTable)} stato={<SyncStatusIndicator />}
           cart={cart} ingredients={ingredients} pending={pending} totale={total} busy={orderActionBusy} stampa={printBusy === 'conto'}
           note={[
             ...(sconto.tipo ? [`Sconto ${scontoLabel(sconto)}, prezzo pieno ${euro(fullTotal)}`] : []),

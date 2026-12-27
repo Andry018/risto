@@ -8,15 +8,19 @@
  */
 
 import { useState, useEffect } from 'react';
-import {
-  Receipt, FileText, AlertTriangle, CheckCircle2,
-  Clock, RefreshCw, Wifi, WifiOff, History, Info,
-} from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Wifi, WifiOff } from 'lucide-react';
 import { useConfirm } from '../ConfirmModal';
 import { useToast } from '../Toast';
 import { performZReport, performXReport, pingEcrAgent } from '../../lib/ecrAgent';
 import { getCurrentUser } from '../../lib/staffAuth';
 import { toLocalISODate } from '../../lib/dateUtils';
+import { btn, btnRosso } from '../sala/ui';
+
+const VERDE = 'bg-[#123B2E] text-[#6EE7B7]';
+const ROSSO = 'bg-[#4A1717] text-[#FCA5A5]';
+const STATO = 'h-14 px-4 rounded-[20px] flex items-center gap-3 text-base font-bold active:scale-[0.98] transition';
+const AVVISO = 'p-4 rounded-[20px] flex items-start gap-3';
+const SCHEDA = 'p-4 rounded-[20px] bg-surface flex flex-col gap-3';
 
 // ---------------------------------------------------------------------------
 // Storico Z — persistito in localStorage
@@ -58,7 +62,6 @@ export default function CassaFiscaleTab() {
 
   const today = toLocalISODate();
   const todayEntry = zLog.find(e => e.date === today);
-  const zDoneToday = !!todayEntry;
 
   // Calcola quanti giorni consecutivi sono stati saltati
   const missedDays = (() => {
@@ -86,16 +89,16 @@ export default function CassaFiscaleTab() {
 
   async function handleXReport() {
     if (!agentOnline) {
-      addToast({ type: 'error', title: 'Agent non raggiungibile', message: 'Verifica che ecr-agent sia avviato.' });
+      addToast({ type: 'error', title: 'La cassa non risponde', message: 'Controlla che sia accesa e riprova.' });
       return;
     }
     setXLoading(true);
     try {
       const result = await performXReport();
       if (result.ok) {
-        addToast({ type: 'success', title: 'Rapporto X inviato', message: 'La cassa ha stampato il rapporto intermedio.' });
+        addToast({ type: 'success', title: 'Rapporto X stampato' });
       } else {
-        addToast({ type: 'error', title: 'Errore Rapporto X', message: result.error || 'Cassa non ha risposto.' });
+        addToast({ type: 'error', title: 'Rapporto X non stampato', message: result.error || 'La cassa non ha risposto.' });
       }
     } finally {
       setXLoading(false);
@@ -104,17 +107,16 @@ export default function CassaFiscaleTab() {
 
   async function handleZReport() {
     if (!agentOnline) {
-      addToast({ type: 'error', title: 'Agent non raggiungibile', message: 'Verifica che ecr-agent sia avviato.' });
+      addToast({ type: 'error', title: 'La cassa non risponde', message: 'Controlla che sia accesa e riprova.' });
       return;
     }
 
     const ok = await confirm({
-      title: 'Esegui Chiusura Z',
+      title: 'Fare la chiusura Z?',
+      confirmLabel: 'Fai la chiusura',
       message:
-        'La Chiusura Z è IRREVERSIBILE.\n\n' +
-        'Azzera i contatori giornalieri e trasmette i corrispettivi ' +
-        "all'Agenzia delle Entrate tramite il Registratore Telematico.\n\n" +
-        'Assicurati che tutte le vendite della giornata siano state registrate. Continuare?',
+        "Azzera i contatori della giornata e manda gli incassi all'Agenzia delle Entrate. Non si può annullare.\n\n" +
+        'Prima controlla che tutte le vendite di oggi siano registrate.',
       destructive: true,
     });
     if (!ok) return;
@@ -133,14 +135,14 @@ export default function CassaFiscaleTab() {
         setZLog(loadZLog());
         addToast({
           type: 'success',
-          title: 'Chiusura Z eseguita',
-          message: `Corrispettivi trasmessi alle ${entry.time}. Obbligo fiscale soddisfatto.`,
+          title: 'Chiusura Z fatta',
+          message: `Incassi trasmessi alle ${entry.time}.`,
         });
       } else {
         addToast({
           type: 'error',
-          title: 'Chiusura Z fallita',
-          message: result.error || 'La cassa non ha risposto. Riprovare o contattare il tecnico.',
+          title: 'Chiusura Z non riuscita',
+          message: result.error || 'La cassa non ha risposto. Riprova o chiama il tecnico.',
         });
       }
     } finally {
@@ -148,184 +150,66 @@ export default function CassaFiscaleTab() {
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Render
-  // ---------------------------------------------------------------------------
-
+  const mancano = missedDays.length;
   return (
-    <div className="max-w-3xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="w-full max-w-3xl mx-auto flex flex-col gap-3">
+      <button onClick={() => void checkAgent()} disabled={checking} className={`${STATO} ${checking || agentOnline === null ? 'bg-surface-light text-white' : agentOnline ? VERDE : ROSSO}`}>
+        {agentOnline === false ? <WifiOff size={20} /> : <Wifi size={20} />}
+        <span className="flex-1 text-left">{checking || agentOnline === null ? 'Cerco la cassa…' : agentOnline ? 'La cassa risponde' : 'La cassa non risponde'}</span>
+        <span className="text-[15px] font-medium">Ricontrolla</span>
+      </button>
 
-      {/* Header */}
-      <div className="flex items-start justify-between">
-        <div>
-          <h2 className="text-2xl font-black text-white uppercase italic tracking-tight">
-            Cassa <span className="text-gold">Fiscale</span>
-          </h2>
-          <p className="text-xs text-gray-500 font-bold mt-1 uppercase tracking-widest">
-            Registratore Telematico — Custom Big Plus RT
-          </p>
-        </div>
-        {/* Agent status */}
-        <button
-          onClick={checkAgent}
-          disabled={checking}
-          className="flex items-center gap-2 px-4 py-2 bg-charcoal border border-surface-light rounded-xl text-xs font-bold transition-all hover:border-gray-500 active:scale-95"
-          title="Ricontrolla connessione"
-        >
-          {checking ? (
-            <RefreshCw size={14} className="animate-spin text-gray-400" />
-          ) : agentOnline === true ? (
-            <Wifi size={14} className="text-emerald-400" />
-          ) : agentOnline === false ? (
-            <WifiOff size={14} className="text-red-400" />
-          ) : (
-            <Wifi size={14} className="text-gray-600" />
-          )}
-          <span className={
-            agentOnline === true ? 'text-emerald-400' :
-            agentOnline === false ? 'text-red-400' : 'text-gray-500'
-          }>
-            {checking ? 'Verifica...' : agentOnline === true ? 'Cassa Online' : agentOnline === false ? 'Cassa Offline' : 'Stato sconosciuto'}
-          </span>
-        </button>
-      </div>
-
-      {/* Stato giornaliero */}
-      {zDoneToday ? (
-        <div className="flex items-center gap-4 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-5">
-          <CheckCircle2 size={28} className="text-emerald-400 shrink-0" />
+      {todayEntry ? (
+        <div className={`${AVVISO} ${VERDE}`}>
+          <CheckCircle2 size={24} className="shrink-0" />
           <div>
-            <p className="font-black text-emerald-400 text-sm uppercase tracking-widest">
-              Chiusura Z eseguita oggi
-            </p>
-            <p className="text-xs text-gray-400 mt-0.5">
-              Ore {todayEntry!.time} — {todayEntry!.operator} — Corrispettivi trasmessi all'AdE
-            </p>
+            <p className="text-lg font-bold leading-tight">Chiusura di oggi fatta</p>
+            <p className="mt-0.5 text-[15px] text-white">Alle {todayEntry.time}, da {todayEntry.operator}. Incassi trasmessi all'Agenzia delle Entrate.</p>
           </div>
         </div>
       ) : (
-        <div className="flex items-start gap-4 bg-red-500/10 border border-red-500/30 rounded-2xl p-5">
-          <AlertTriangle size={28} className="text-red-400 shrink-0 mt-0.5" />
+        <div className={`${AVVISO} ${ROSSO}`}>
+          <AlertTriangle size={24} className="shrink-0" />
           <div>
-            <p className="font-black text-red-400 text-sm uppercase tracking-widest">
-              Chiusura Z non ancora eseguita oggi
-            </p>
-            <p className="text-xs text-gray-400 mt-0.5">
-              {missedDays.length > 0
-                ? `Attenzione: mancano anche ${missedDays.length} giorn${missedDays.length === 1 ? 'o' : 'i'} precedent${missedDays.length === 1 ? 'e' : 'i'}. Consultare il tecnico.`
-                : 'Eseguire la Chiusura Z al termine di ogni giornata lavorativa (obbligo DM 7/12/2016).'}
+            <p className="text-lg font-bold leading-tight">Chiusura di oggi da fare</p>
+            <p className="mt-0.5 text-[15px] text-white">
+              {mancano > 0
+                ? `Su questo dispositivo non risulta nemmeno per ${mancano === 1 ? 'ieri' : `i ${mancano} giorni prima`}. Se la cassa non l'ha fatta, senti il tecnico.`
+                : 'Si fa ogni giorno di lavoro, a fine servizio.'}
             </p>
           </div>
         </div>
       )}
 
-      {/* Azioni */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-
-        {/* Rapporto X */}
-        <div className="bg-surface border border-surface-light rounded-2xl p-5 flex flex-col gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-sky-500/10 flex items-center justify-center shrink-0">
-              <FileText size={20} className="text-sky-400" />
-            </div>
-            <div>
-              <p className="font-black text-white text-sm">Rapporto X</p>
-              <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Lettura intermedia</p>
-            </div>
-          </div>
-          <p className="text-xs text-gray-500 leading-relaxed">
-            Stampa lo stato dei corrispettivi della giornata <strong className="text-gray-300">senza azzerare</strong> i contatori.
-            Non è un atto fiscale: può essere eseguito quante volte si vuole.
-          </p>
-          <button
-            onClick={handleXReport}
-            disabled={xLoading || agentOnline === false}
-            className="mt-auto w-full flex items-center justify-center gap-2 bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-400 font-black text-xs uppercase tracking-widest py-3 rounded-xl transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {xLoading ? <RefreshCw size={14} className="animate-spin" /> : <FileText size={14} />}
-            {xLoading ? 'Attendi...' : 'Stampa Rapporto X'}
-          </button>
-        </div>
-
-        {/* Chiusura Z */}
-        <div className="bg-surface border border-red-500/20 rounded-2xl p-5 flex flex-col gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-red-500/10 flex items-center justify-center shrink-0">
-              <Receipt size={20} className="text-red-400" />
-            </div>
-            <div>
-              <p className="font-black text-white text-sm">Chiusura Z</p>
-              <p className="text-[10px] text-red-400 font-black uppercase tracking-widest">Atto fiscale — irreversibile</p>
-            </div>
-          </div>
-          <p className="text-xs text-gray-500 leading-relaxed">
-            Azzera i contatori giornalieri e <strong className="text-gray-300">trasmette i corrispettivi all'Agenzia delle Entrate</strong>.
-            Eseguire una sola volta al termine di ogni giornata lavorativa.
-          </p>
-          <button
-            onClick={handleZReport}
-            disabled={zLoading || agentOnline === false}
-            className="mt-auto w-full flex items-center justify-center gap-2 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 font-black text-xs uppercase tracking-widest py-3 rounded-xl transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {zLoading ? <RefreshCw size={14} className="animate-spin" /> : <Receipt size={14} />}
-            {zLoading ? 'Esecuzione in corso...' : 'Esegui Chiusura Z'}
-          </button>
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <section className={SCHEDA}>
+          <h2 className="text-xl font-bold">Rapporto X</h2>
+          <p className="flex-1 text-base text-gray-300">Stampa gli incassi della giornata fino a ora. Non azzera niente: puoi farlo quando vuoi.</p>
+          <button onClick={() => void handleXReport()} disabled={xLoading || agentOnline === false} className={`${btn} h-14 text-[17px]`}>{xLoading ? 'Attendi…' : 'Stampa rapporto X'}</button>
+        </section>
+        <section className={SCHEDA}>
+          <h2 className="text-xl font-bold">Chiusura Z</h2>
+          <p className="flex-1 text-base text-gray-300">Chiude la giornata e manda gli incassi all'Agenzia delle Entrate. Una volta al giorno, a fine servizio: non si annulla.</p>
+          <button onClick={() => void handleZReport()} disabled={zLoading || agentOnline === false} className={`${btnRosso} h-14 text-[17px]`}>{zLoading ? 'Attendi…' : 'Fai la chiusura Z'}</button>
+        </section>
       </div>
+      <p className="text-[15px] text-gray-400">La chiusura è obbligatoria per legge (DM 7 dicembre 2016, art. 6). Se la cassa è guasta chiama subito il tecnico abilitato.</p>
 
-      {/* Nota legale */}
-      <div className="flex items-start gap-3 bg-gold/5 border border-gold/20 rounded-2xl p-4">
-        <Info size={16} className="text-gold shrink-0 mt-0.5" />
-        <p className="text-xs text-gray-500 leading-relaxed">
-          <strong className="text-gold">Obbligo di legge</strong> — DM 7 dicembre 2016, art. 6.
-          Il Registratore Telematico trasmette autonomamente i corrispettivi all'AdE a ogni Chiusura Z.
-          La mancata esecuzione giornaliera è soggetta a sanzione.
-          In caso di guasto della cassa, contattare immediatamente il tecnico abilitato.
-        </p>
-      </div>
-
-      {/* Storico */}
-      <div className="bg-surface border border-surface-light rounded-2xl overflow-hidden">
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-surface-light">
-          <History size={16} className="text-gold" />
-          <h3 className="font-black text-white text-sm uppercase tracking-widest">Storico Chiusure Z</h3>
-          <span className="ml-auto text-[10px] text-gray-600 font-bold uppercase tracking-widest">
-            Ultimi {zLog.length} record
-          </span>
-        </div>
-        {zLog.length === 0 ? (
-          <div className="py-10 text-center text-gray-600">
-            <Clock size={32} strokeWidth={1} className="mx-auto mb-3 opacity-30" />
-            <p className="text-xs font-bold uppercase tracking-widest">Nessuna chiusura registrata</p>
-          </div>
-        ) : (
-          <div className="divide-y divide-surface-light">
-            {zLog.slice(0, 30).map((entry, i) => {
-              const [y, m, d] = entry.date.split('-').map(Number);
-              const dateLabel = new Date(y, m - 1, d)
-                .toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-              const isToday = entry.date === today;
-              return (
-                <div key={i} className={`flex items-center justify-between px-5 py-3 ${isToday ? 'bg-emerald-500/5' : ''}`}>
-                  <div className="flex items-center gap-3">
-                    {isToday && (
-                      <span className="text-[9px] font-black uppercase tracking-widest bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full">
-                        Oggi
-                      </span>
-                    )}
-                    <span className="text-sm font-bold text-white capitalize">{dateLabel}</span>
-                  </div>
-                  <div className="flex items-center gap-4 text-xs text-gray-500">
-                    <span className="font-mono font-bold">{entry.time}</span>
-                    <span>{entry.operator}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
+      <section className={SCHEDA}>
+        <h2 className="text-xl font-bold">Chiusure fatte</h2>
+        {zLog.length === 0 && <p className="text-base text-gray-400">Nessuna chiusura registrata su questo dispositivo.</p>}
+        <ul className="divide-y divide-surface-light">
+          {zLog.slice(0, 30).map(entry => {
+            const [y, m, d] = entry.date.split('-').map(Number);
+            return (
+              <li key={entry.date} className="py-3 flex items-center gap-3 text-base">
+                <span className="flex-1 min-w-0 font-semibold first-letter:uppercase">{entry.date === today ? 'Oggi' : new Date(y, m - 1, d).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+                <span className="text-gray-300 text-right">{entry.time && <span className="tabular-nums">{entry.time}</span>}{entry.operator && `, ${entry.operator}`}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
     </div>
   );
 }

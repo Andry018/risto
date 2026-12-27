@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Printer, RotateCw, Trash2, X, Clock } from 'lucide-react';
-import Dialog from './Dialog';
+import { Printer } from 'lucide-react';
+import Foglio from './cameriere/Foglio';
+import { btn, btnOro } from './sala/ui';
 import { useConfirm } from './ConfirmModal';
 import { useToast } from './Toast';
 import { getPrintAgentUrl } from '../lib/printConfig';
@@ -97,78 +98,34 @@ export default function PendingPrintsBar() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="fixed left-1/2 -translate-x-1/2 top-[max(0.5rem,env(safe-area-inset-top))] z-[95] max-w-[calc(100vw-2rem)] flex items-center gap-2 pl-3 pr-4 py-2.5 rounded-full bg-red-600 text-white shadow-2xl shadow-red-900/50 border border-red-400/50 animate-pulse active:scale-95"
+        className="fixed left-1/2 -translate-x-1/2 top-[max(0.5rem,env(safe-area-inset-top))] z-[95] max-w-[calc(100vw-2rem)] h-12 px-4 flex items-center gap-2.5 rounded-2xl bg-red-600 text-white shadow-2xl active:scale-95"
       >
-        <Printer size={18} className="shrink-0" />
-        <span className="font-black text-sm whitespace-nowrap">
-          {jobs.length === 1 ? '1 comanda non stampata' : `${jobs.length} comande non stampate`}
-        </span>
-        <span className="text-xs font-bold opacity-90 truncate hidden sm:inline">· {printErrorMessage(lastReason)}</span>
+        <Printer size={20} className="shrink-0" />
+        <span className="text-base font-bold whitespace-nowrap">{jobs.length === 1 ? '1 comanda non stampata' : `${jobs.length} comande non stampate`}</span>
+        <span className="hidden sm:inline text-[15px] font-medium truncate">{printErrorMessage(lastReason)}</span>
       </button>
 
       {open && (
-        <Dialog
-          open
-          onClose={() => setOpen(false)}
-          label="Comande non stampate"
-          overlayClassName="z-[160] items-end sm:items-center p-0 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200"
-          panelClassName="bg-surface border border-surface-light w-full sm:max-w-lg rounded-t-[28px] sm:rounded-[28px] shadow-2xl max-h-[90dvh] flex flex-col"
-        >
-          <div className="flex items-center justify-between gap-3 px-5 pt-5 pb-3 border-b border-surface-light shrink-0">
-            <div>
-              <h2 className="text-lg font-black text-white">Comande non stampate</h2>
-              <p className="text-xs text-gray-400 font-bold mt-0.5">Escono da sole appena la stampante è pronta</p>
-            </div>
-            <button onClick={() => setOpen(false)} aria-label="Chiudi" className="p-2.5 bg-charcoal rounded-xl text-gray-400 hover:text-white border border-surface-light">
-              <X size={20} />
-            </button>
-          </div>
-
-          <div className="overflow-y-auto overscroll-contain p-4 space-y-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            {jobs.map(job => (
-              <div key={job.id} className="bg-charcoal border border-surface-light rounded-2xl p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-black text-white text-base truncate">{job.label || 'Comanda'}</p>
-                    <p className="text-[12px] font-bold text-gray-400 uppercase tracking-wider mt-0.5 flex items-center gap-1.5">
-                      {job.kind === 'sala' ? 'Sala' : 'Cucina'} · <Clock size={11} /> {minutiFa(job.createdAt, now)}
-                    </p>
-                  </div>
-                  <span className={`shrink-0 px-2 py-1 rounded-lg text-[12px] font-black uppercase tracking-wider border ${
-                    job.auto ? 'border-amber-500/50 text-amber-300 bg-amber-500/10' : 'border-red-500/50 text-red-300 bg-red-500/10'
-                  }`}>
-                    {job.auto ? 'Riprova da sola' : 'Da ristampare'}
-                  </span>
+        <Foglio titolo="Comande non stampate" sotto="Escono da sole appena la stampante è pronta" onChiudi={() => setOpen(false)} centrato>
+          {jobs.map(job => (
+            <article key={job.id} className="rounded-[20px] bg-charcoal p-4 flex flex-col gap-2">
+              <div className="flex items-start gap-3">
+                <div className="flex-1 min-w-0">
+                  <h3 className="text-lg font-bold leading-tight break-words">{job.label || 'Comanda'}</h3>
+                  <p className="text-[15px] text-gray-300">{job.kind === 'sala' ? 'Sala' : 'Cucina'}, {minutiFa(job.createdAt, now)}</p>
                 </div>
-                {job.items.length > 0 && (
-                  <p className="text-sm text-gray-300 mt-2 leading-snug">
-                    {job.items.slice(0, 6).join(' · ')}{job.items.length > 6 && ` · +${job.items.length - 6}`}
-                  </p>
-                )}
-                <p className="text-xs text-red-300 font-bold mt-2">{printErrorMessage(job.reason)}</p>
-                {!job.auto && (
-                  <p className="text-xs text-gray-400 mt-1">La stampa si è interrotta a metà: controlla se in cucina è uscito qualcosa prima di ristamparla.</p>
-                )}
-                <div className="grid grid-cols-2 gap-2 mt-3">
-                  <button
-                    onClick={() => void remove(job)}
-                    disabled={busyId === job.id}
-                    className="flex items-center justify-center gap-2 py-3 rounded-xl border border-surface-light text-gray-300 font-bold text-sm active:scale-95 disabled:opacity-40"
-                  >
-                    <Trash2 size={16} /> Elimina
-                  </button>
-                  <button
-                    onClick={() => void retry(job)}
-                    disabled={busyId === job.id}
-                    className="flex items-center justify-center gap-2 py-3 rounded-xl bg-gold text-black font-black text-sm active:scale-95 disabled:opacity-40"
-                  >
-                    <RotateCw size={16} className={busyId === job.id ? 'animate-spin' : ''} /> Ristampa ora
-                  </button>
-                </div>
+                <span className={`shrink-0 px-2.5 py-1 rounded-xl text-[15px] font-semibold ${job.auto ? 'bg-[#43330D] text-[#FCD34D]' : 'bg-[#4A1717] text-[#FCA5A5]'}`}>{job.auto ? 'Riprova da sola' : 'Da ristampare'}</span>
               </div>
-            ))}
-          </div>
-        </Dialog>
+              {job.items.length > 0 && <p className="text-base">{job.items.slice(0, 6).join(', ')}{job.items.length > 6 && ` e altri ${job.items.length - 6}`}</p>}
+              <p className="text-[15px] font-semibold text-[#FCA5A5]">{printErrorMessage(job.reason)}</p>
+              {!job.auto && <p className="text-[15px] text-gray-300">La stampa si è interrotta a metà: prima di ristamparla controlla se in cucina è uscito qualcosa.</p>}
+              <div className="mt-1 grid grid-cols-2 gap-2">
+                <button onClick={() => void remove(job)} disabled={busyId === job.id} className={`${btn} h-14`}>Elimina</button>
+                <button onClick={() => void retry(job)} disabled={busyId === job.id} className={`${btnOro} h-14`}>{busyId === job.id ? 'Stampo…' : 'Ristampa ora'}</button>
+              </div>
+            </article>
+          ))}
+        </Foglio>
       )}
     </>
   );

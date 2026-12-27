@@ -1,21 +1,14 @@
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import CassaFiscaleTab from './admin/CassaFiscaleTab';
 import PagamentiCartaSection from './admin/PagamentiCartaSection';
+import { Testata } from './gestione/Pezzi';
 
 export default function CassaFiscalePage() {
   const navigate = useNavigate();
   return (
-    <div className="h-dvh flex flex-col bg-charcoal text-white overflow-hidden">
-      <header className="flex items-center gap-4 px-6 pt-6 pb-4 flex-shrink-0">
-        <button
-          onClick={() => navigate(-1)}
-          className="p-3 bg-surface border border-surface-light rounded-2xl text-gray-500 hover:text-white transition-all shadow-xl"
-        >
-          <ArrowLeft size={22} />
-        </button>
-      </header>
-      <div className="flex-1 overflow-y-auto custom-scrollbar px-6 pb-8 md:px-10">
+    <div className="h-dvh flex flex-col gap-3 bg-charcoal text-white overflow-hidden px-4 pt-4 md:px-8 md:pt-6">
+      <Testata titolo="Cassa fiscale" sotto="Chiusure e pagamenti con carta" onIndietro={() => navigate(-1)} />
+      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pb-8 flex flex-col gap-8">
         <CassaFiscaleTab />
         <PagamentiCartaSection />
       </div>

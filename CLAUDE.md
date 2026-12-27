@@ -8,8 +8,12 @@ Lingua del progetto: **italiano** (UI, commenti, commit).
   - `src/components/` — viste: `POSView.tsx` (cassa: disposizione e finestre aperte; `pos/*`: pezzi dello schermo e hook — `useConto` stato e
     allineamento, `useAzioniConto` scritture, `usePagamenti` incassi, `useStampaCassa` stampe), `WaiterMobileView.tsx` (cameriere da telefono: schermate e finestre aperte; `cameriere/*`: pezzi dello schermo e hook — `useSalaTelefono` tavoli e menu,
     `useContoTelefono` tavolo aperto e bozze, `useAzioniTavolo` scritture, `useStampaTelefono`, `usePrenotazioni`),
-    `sala/SalaView.tsx` (home del tablet: mappa + pannello arrivi/conto), `AdminView.tsx` + `admin/*` (KitchenHub, rotta `/kitchen`), `MagazzinoView.tsx`,
-    `ReservationsView.tsx`, `PublicMenuView.tsx` (`/menu`, pubblica)
+    `sala/SalaView.tsx` (home del tablet: mappa + pannello arrivi/conto), `AdminView.tsx` + `admin/*` (Cucina, rotta `/kitchen`), `MagazzinoView.tsx`,
+    `ReservationsView.tsx` + `prenotazioni/*` (`FinestraPrenotazione` è l'unica finestra di prenotazione: libro, mappa e telefono), `TableMapView.tsx` + `mappa/*`,
+    `ReportsView.tsx` + `report/*`, `WhatsAppView.tsx` + `whatsapp/*`, `PublicMenuView.tsx` + `menu/*` (`/menu`, pubblica)
+    - **Stile comune**, da riusare in ogni schermata: `gestione/Pezzi.tsx` (`Testata`, `Schede`, `Campo`, `Vuoto`, `Contatore`, `SceltaGiorno`), `gestione/stile.ts`,
+      `sala/ui.ts` (`euro()`, `btn`, `btnOro`, `btnRosso`), `cameriere/Foglio.tsx` (tutte le finestre), `CampoPin.tsx`. Testi da 15px in su, pulsanti da 48px,
+      prezzi con `euro()`, niente maiuscolo o corsivo; la scelta attiva è bianca
   - `src/lib/` — logica: `OfflineSync.ts` (syncManager), `comandaCassa.ts` (carrello ↔ ordine, cucina/sala, filtro prodotti), `staffAuth.ts` (PIN), `dateUtils.ts`, `lanPrint.ts`,
     `ecrAgent.ts`, `appSettings.ts`, `turni.ts`; test in `src/lib/__tests__/` (Vitest)
   - `src/types/entities.ts` — tipi condivisi

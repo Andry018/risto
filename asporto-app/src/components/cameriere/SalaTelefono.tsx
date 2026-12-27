@@ -62,7 +62,7 @@ export default function SalaTelefono({ tavoli, sala, conti, bozze, apertura, pre
         <h1 className="text-[26px] font-bold leading-tight">Sala<span className="block text-sm font-medium text-gold">Il Girasole</span></h1>
         <div className="ml-auto text-right">
           <span className="block text-2xl font-bold leading-tight tabular-nums">{adesso.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</span>
-          <span className="flex items-center justify-end gap-2 text-sm text-gray-300"><SyncStatusIndicator compact />{stampante}</span>
+          <span className="flex items-center justify-end gap-2 text-sm text-gray-300"><SyncStatusIndicator />{stampante}</span>
         </div>
       </header>
       <div className="shrink-0 mx-4 mb-3 rounded-[20px] bg-[#2A2113] grid grid-cols-[1fr_1fr_1.5fr]">

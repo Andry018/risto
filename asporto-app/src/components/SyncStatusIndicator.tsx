@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Wifi, WifiOff, RefreshCw } from 'lucide-react';
+import { Wifi, WifiOff } from 'lucide-react';
 import { syncManager } from '../lib/OfflineSync';
 
-export default function SyncStatusIndicator({ compact = false }: { compact?: boolean }) {
+/** Simbolo della rete: verde a posto, giallo se sta mandando le modifiche, rosso senza rete. */
+export default function SyncStatusIndicator() {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [isSyncing, setIsSyncing] = useState(syncManager.getIsSyncing());
   const [pendingCount, setPendingCount] = useState(syncManager.getPendingCount());
@@ -25,31 +26,8 @@ export default function SyncStatusIndicator({ compact = false }: { compact?: boo
     };
   }, []);
 
-  if (compact) {
-    if (!isOnline) return <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse inline-block" title="Offline" />;
-    if (isSyncing || pendingCount > 0) return <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse inline-block" title={`Sincronizzazione (${pendingCount})`} />;
-    return <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" title="Online" />;
-  }
-
-  if (!isOnline) {
-    return (
-      <div className="flex items-center gap-2 px-3 py-1 bg-red-500/10 border border-red-500/20 rounded-full text-red-500 text-[12px] font-black uppercase tracking-widest animate-pulse">
-        <WifiOff size={12} /> Offline ({pendingCount} in coda)
-      </div>
-    );
-  }
-
-  if (isSyncing || pendingCount > 0) {
-    return (
-      <div className="flex items-center gap-2 px-3 py-1 bg-amber-500/10 border border-amber-500/20 rounded-full text-amber-500 text-[12px] font-black uppercase tracking-widest">
-        <RefreshCw size={12} className="animate-spin" /> Sincronizzazione... ({pendingCount})
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex items-center gap-2 px-3 py-1 bg-emerald-500/10 border border-emerald-500/20 rounded-full text-emerald-500 text-[12px] font-black uppercase tracking-widest">
-      <Wifi size={12} /> Sistema Online
-    </div>
-  );
+  const inCoda = isSyncing || pendingCount > 0;
+  const testo = !isOnline ? `Senza rete, ${pendingCount} da mandare` : inCoda ? `Sto mandando, ne restano ${pendingCount}` : 'In rete';
+  const Icona = isOnline ? Wifi : WifiOff;
+  return <span role="img" aria-label={testo} title={testo} className={`inline-flex ${!isOnline ? 'text-red-400 animate-pulse' : inCoda ? 'text-amber-300 animate-pulse' : 'text-emerald-400'}`}><Icona size={18} /></span>;
 }

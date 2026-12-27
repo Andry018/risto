@@ -1,220 +1,97 @@
-﻿import { X, Save, Upload } from 'lucide-react';
+import { useState } from 'react';
+import { ImagePlus, Trash2 } from 'lucide-react';
 import { ALLERGEN_META, type Product } from '../types/entities';
 import { supabase } from '../lib/supabase';
 import { useToast } from './Toast';
+import Foglio from './cameriere/Foglio';
+import { Campo } from './gestione/Pezzi';
+import { btnElimina, campo, scelta } from './gestione/stile';
+import { btn, btnOro } from './sala/ui';
 
-interface Props {
-  isOpen: boolean;
-  editingProduct: Partial<Product> | null;
-  newProduct: Partial<Product>;
-  productPriceDraft: string;
-  allCategories: string[];
-  onClose: () => void;
-  onEditingProductChange: (p: Partial<Product> | null) => void;
-  onNewProductChange: (p: Partial<Product>) => void;
-  onPriceDraftChange: (v: string) => void;
-  onSave: () => void;
-  
-}
+/** Le categorie divise in gruppi: qui al posto degli ingredienti si sceglie il gruppo. */
+const GRUPPI: Record<string, string[]> = {
+  'Bevande': ['Acqua', 'Bibite', 'Vini della Casa', 'Birra alla Spina', 'Birra in Vetro', 'Senza Glutine', 'Analcolica', 'Vini Bottiglia'],
+  'Caffè e Liquori': ['Caffè', 'Amari e Liquori'],
+};
 
-export default function ProductFormModal({
-  isOpen, editingProduct, newProduct, productPriceDraft, allCategories,
-  onClose, onEditingProductChange, onNewProductChange, onPriceDraftChange,
-  onSave,
-}: Props) {
+/** Nuovo piatto, o modifica di uno che c'è già (allora si può anche eliminare). */
+export default function ProductFormModal({ piatto, allCategories, onSalva, onElimina, onChiudi }: {
+  piatto: Partial<Product>; allCategories: string[]; onSalva: (p: Partial<Product>) => Promise<void>; onElimina: (id: string) => void; onChiudi: () => void;
+}) {
   const { addToast } = useToast();
+  const [bozza, setBozza] = useState(piatto);
+  const [prezzo, setPrezzo] = useState(String(piatto.prezzo ?? 0).replace('.', ','));
+  // Testo libero: gli ingredienti si dividono solo al salvataggio, sennò la virgola sparisce mentre si scrive
+  const [ingredienti, setIngredienti] = useState(piatto.ingredienti?.join(', ') ?? '');
+  const [salvando, setSalvando] = useState(false);
+  const cambia = (patch: Partial<Product>) => setBozza(b => ({ ...b, ...patch }));
 
-  const curr = editingProduct ?? newProduct;
+  const importo = parseFloat(prezzo.replace(',', '.'));
+  const gruppi = GRUPPI[bozza.categoria ?? ''];
+  const allergeni = bozza.allergeni ?? [];
 
-  const set = (patch: Partial<Product>) => {
-    if (editingProduct) onEditingProductChange({ ...editingProduct, ...patch });
-    else onNewProductChange({ ...newProduct, ...patch });
+  const salva = async () => {
+    setSalvando(true);
+    await onSalva({ ...bozza, nome: bozza.nome?.trim(), prezzo: importo, ingredienti: ingredienti.split(',').map(i => i.trim()).filter(Boolean) });
+    setSalvando(false);
   };
 
-  if (!isOpen) return null;
+  const caricaFoto = async (file: File | undefined) => {
+    if (!file || !supabase) return;
+    const fileName = `product_${Date.now()}.${file.name.split('.').pop()}`;
+    const { error } = await supabase.storage.from('product_images').upload(fileName, file);
+    if (error) { addToast({ type: 'error', title: 'Foto non caricata', message: error.message }); return; }
+    cambia({ immagine: supabase.storage.from('product_images').getPublicUrl(fileName).data.publicUrl });
+  };
 
+  const { id } = piatto;
   return (
-    <div className={`fixed inset-0 z-50 flex items-center justify-center p-6 ${'bg-black/80'} backdrop-blur-md animate-in fade-in duration-200`}>
-      <div className={`${'bg-surface border-surface-light'} border w-full max-w-2xl rounded-[32px] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200`}>
-        <div className={`p-6 border-b ${'border-surface-light bg-surface-light/20'} flex justify-between items-center`}>
-          <h3 className="text-xl font-bold text-white italic uppercase tracking-tighter">
-            {editingProduct ? 'Modifica' : 'Nuovo'} <span className={'text-gold'}>Piatto</span>
-          </h3>
-          <button onClick={onClose} className={`p-2 ${'text-gray-500 hover:text-white'}`}><X size={24} /></button>
-        </div>
-
-        <div className="p-6 space-y-5">
-          <div className="grid grid-cols-3 gap-4">
-            <div className="col-span-2">
-              <label className={`block text-xs font-black ${'text-gray-500'} uppercase mb-1.5`}>Nome Piatto</label>
-              <input
-                type="text"
-                value={curr.nome ?? ''}
-                onChange={e => set({ nome: e.target.value })}
-                className={`w-full ${'bg-charcoal border-surface-light focus:border-gold'} border rounded-xl py-3 px-4 text-white outline-none`}
-                placeholder="Esempio: Linguine allo Scoglio"
-              />
-            </div>
-            <div>
-              <label className={`block text-xs font-black ${'text-gray-500'} uppercase mb-1.5`}>Prezzo (€)</label>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={productPriceDraft}
-                onChange={e => onPriceDraftChange(e.target.value)}
-                onBlur={e => {
-                  const raw = e.target.value.replace(',', '.');
-                  const val = parseFloat(raw);
-                  if (!isNaN(val) && val >= 0) {
-                    set({ prezzo: val });
-                    onPriceDraftChange(String(val));
-                  } else {
-                    onPriceDraftChange(String(curr.prezzo ?? 0));
-                  }
-                }}
-                className={`w-full ${'bg-charcoal border-surface-light focus:border-gold'} border rounded-xl py-3 px-4 text-white outline-none`}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className={`block text-xs font-black ${'text-gray-500'} uppercase mb-1.5`}>Categoria</label>
-              <select
-                value={curr.categoria ?? ''}
-                onChange={e => {
-                  const cat = e.target.value;
-                  const hasSub = cat === 'Bevande' || cat === 'Caffè e Liquori';
-                  set({ categoria: cat, sottocategoria: hasSub ? (curr.sottocategoria || '') : '' });
-                }}
-                className={`w-full ${'bg-charcoal border-surface-light focus:border-gold'} border rounded-xl py-3 px-4 text-white outline-none appearance-none`}
-              >
-                {allCategories.map(c => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-            {['Bevande', 'Caffè e Liquori'].includes(curr.categoria ?? '') ? (
-              <div>
-                <label className={`block text-xs font-black ${'text-gray-500'} uppercase mb-1.5`}>Sotto-Categoria</label>
-                <select
-                  value={curr.sottocategoria || ''}
-                  onChange={e => set({ sottocategoria: e.target.value })}
-                  className={`w-full ${'bg-charcoal border-surface-light focus:border-gold'} border rounded-xl py-3 px-4 text-white outline-none appearance-none`}
-                >
-                  <option value="">Nessuna</option>
-                  {(curr.categoria) === 'Bevande' ? (
-                    <>
-                      <option value="Acqua">Acqua</option>
-                      <option value="Bibite">Bibite</option>
-                      <option value="Vini della Casa">Vini della Casa</option>
-                      <option value="Birra alla Spina">Birra alla Spina</option>
-                      <option value="Birra in Vetro">Birra in Vetro</option>
-                      <option value="Senza Glutine">Senza Glutine</option>
-                      <option value="Analcolica">Analcolica</option>
-                      <option value="Vini Bottiglia">Vini Bottiglia</option>
-                    </>
-                  ) : (
-                    <>
-                      <option value="Caffè">Caffè</option>
-                      <option value="Amari e Liquori">Amari e Liquori</option>
-                    </>
-                  )}
-                </select>
-              </div>
-            ) : (
-              <div>
-                <label className={`block text-xs font-black ${'text-gray-500'} uppercase mb-1.5`}>Ingredienti</label>
-                <input
-                  value={curr.ingredienti?.join(', ') ?? ''}
-                  onChange={e => {
-                    const ings = e.target.value.split(',').map(i => i.trim()).filter(i => i !== '');
-                    set({ ingredienti: ings });
-                  }}
-                  className={`w-full ${'bg-charcoal border-surface-light focus:border-gold'} border rounded-xl py-3 px-4 text-white outline-none`}
-                  placeholder="Pomodoro, Mozzarella, Basilico..."
-                />
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className={`block text-xs font-black ${'text-gray-500'} uppercase mb-1.5`}>Immagine</label>
-              <div className="flex items-center gap-3">
-                {(curr.immagine) ? (
-                  <div className="relative w-16 h-16 shrink-0 rounded-xl overflow-hidden border border-surface-light">
-                    <img src={curr.immagine} alt="" className="w-full h-full object-cover" onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
-                    <button
-                      onClick={() => set({ immagine: undefined })}
-                      className="absolute top-0.5 right-0.5 p-0.5 bg-red-500/80 rounded-full text-white"
-                    ><X size={10} /></button>
-                  </div>
-                ) : null}
-                <div className="flex flex-col gap-1.5 min-w-0 flex-1">
-                  <label className={`cursor-pointer flex items-center justify-center gap-2 px-3 py-2 rounded-xl ${'bg-charcoal border-surface-light'} border text-[10px] font-black ${'text-gray-400 hover:text-white'} transition-all`}>
-                    <Upload size={14} />
-                    Carica
-                    <input type="file" accept="image/*" className="hidden" onChange={async e => {
-                      const file = e.target.files?.[0];
-                      if (!file || !supabase) return;
-                      const ext = file.name.split('.').pop();
-                      const fileName = `product_${Date.now()}.${ext}`;
-                      const { error } = await supabase.storage.from('product_images').upload(fileName, file);
-                      if (error) { addToast({ type: 'error', title: 'Upload fallito', message: error.message }); return; }
-                      const { data: { publicUrl } } = supabase.storage.from('product_images').getPublicUrl(fileName);
-                      set({ immagine: publicUrl });
-                    }} />
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Oppure incolla un link..."
-                    value={curr.immagine || ''}
-                    onChange={e => set({ immagine: e.target.value.trim() || undefined })}
-                    className={`w-full ${'bg-charcoal border-surface-light focus:border-gold'} border rounded-xl py-1.5 px-3 text-white text-[10px] outline-none placeholder:text-gray-600`}
-                  />
-                </div>
-              </div>
-            </div>
-            <div>
-              <label className={`block text-xs font-black ${'text-gray-500'} uppercase mb-1.5`}>Allergeni</label>
-              <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
-                {ALLERGEN_META.map(({ label, icon, color, bg }) => {
-                  const currentList = (curr.allergeni || []);
-                  const isSelected = currentList.includes(label);
-                  return (
-                    <button
-                      key={label}
-                      onClick={() => {
-                        const updated = isSelected ? currentList.filter(a => a !== label) : [...currentList, label];
-                        set({ allergeni: updated });
-                      }}
-                      className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all border ${
-                        isSelected
-                          ? 'border-current shadow-sm'
-                          : 'border-transparent opacity-50 hover:opacity-80'
-                      }`}
-                      style={{ color, backgroundColor: isSelected ? bg : 'transparent' }}
-                    >
-                      <span className="text-[10px]">{icon}</span>
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className={`p-6 ${'bg-surface-light/20 border-surface-light'} border-t`}>
-          <button
-            onClick={onSave}
-            className={`w-full ${'bg-gold text-black'} font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 text-sm`}
-          >
-            <Save size={18} /> Salva Modifiche
-          </button>
-        </div>
+    <Foglio
+      titolo={id ? 'Modifica piatto' : 'Nuovo piatto'} onChiudi={onChiudi} centrato largo fermo
+      piede={<>
+        {id && <button onClick={() => onElimina(id)} className="h-14 px-5 rounded-2xl bg-[#4A1717] text-[#FCA5A5] font-bold active:scale-[0.97]">Elimina</button>}
+        <button onClick={() => void salva()} disabled={salvando || !bozza.nome?.trim() || !(importo >= 0)} className={`${btnOro} flex-1 h-14 text-lg`}>{salvando ? 'Salvo…' : 'Salva'}</button>
+      </>}
+    >
+      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_150px] gap-3">
+        <Campo nome="Nome"><input type="text" value={bozza.nome ?? ''} onChange={e => cambia({ nome: e.target.value })} placeholder="Linguine allo scoglio" className={campo} /></Campo>
+        <Campo nome="Prezzo in euro"><input type="text" inputMode="decimal" value={prezzo} onChange={e => setPrezzo(e.target.value)} className={campo} /></Campo>
       </div>
-    </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Campo nome="Categoria">
+          <select value={bozza.categoria ?? ''} onChange={e => cambia({ categoria: e.target.value, sottocategoria: GRUPPI[e.target.value] ? bozza.sottocategoria || '' : '' })} className={campo}>
+            {allCategories.map(c => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </Campo>
+        {gruppi && (
+          <Campo nome="Gruppo">
+            <select value={bozza.sottocategoria || ''} onChange={e => cambia({ sottocategoria: e.target.value })} className={campo}>
+              <option value="">Nessuno</option>
+              {gruppi.map(g => <option key={g} value={g}>{g}</option>)}
+            </select>
+          </Campo>
+        )}
+      </div>
+      {!gruppi && <Campo nome="Ingredienti" nota="Separati da una virgola"><textarea rows={2} value={ingredienti} onChange={e => setIngredienti(e.target.value)} placeholder="Pomodoro, mozzarella, basilico" className={campo} /></Campo>}
+      <Campo nome="Allergeni" gruppo>
+        <div className="flex flex-wrap gap-2">
+          {ALLERGEN_META.map(({ label, icon }) => {
+            const attivo = allergeni.includes(label);
+            return <button key={label} type="button" onClick={() => cambia({ allergeni: attivo ? allergeni.filter(a => a !== label) : [...allergeni, label] })} aria-pressed={attivo} className={scelta(attivo)}><span aria-hidden>{icon}</span> {label}</button>;
+          })}
+        </div>
+      </Campo>
+      <Campo nome="Foto" gruppo>
+        <div className="flex items-center gap-3">
+          {bozza.immagine && <img src={bozza.immagine} alt="" className="w-20 h-20 shrink-0 rounded-2xl object-cover bg-charcoal" onError={e => { e.currentTarget.style.display = 'none'; }} />}
+          <label className={`${btn} h-12 px-4 flex items-center gap-2 cursor-pointer`}>
+            <ImagePlus size={19} /> {bozza.immagine ? 'Cambia foto' : 'Carica foto'}
+            <input type="file" accept="image/*" className="hidden" onChange={e => void caricaFoto(e.target.files?.[0])} />
+          </label>
+          {bozza.immagine && <button type="button" onClick={() => cambia({ immagine: undefined })} aria-label="Togli la foto" className={btnElimina}><Trash2 size={19} /></button>}
+        </div>
+        <input type="url" value={bozza.immagine || ''} onChange={e => cambia({ immagine: e.target.value.trim() || undefined })} placeholder="Oppure incolla il link di una foto" aria-label="Link della foto" className={`${campo} mt-2`} />
+      </Campo>
+    </Foglio>
   );
 }

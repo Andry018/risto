@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import {
-  ArrowLeft, RefreshCw, Server, GitPullRequest, Printer, Radio, LayoutDashboard,
-  CheckCircle2, XCircle, ScrollText, FileEdit, Save,
-} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { RefreshCw } from 'lucide-react';
 import { staffAuthHeaders } from '../lib/supabase';
 import { useToast } from './Toast';
 import { useConfirm } from './ConfirmModal';
+import { Testata } from './gestione/Pezzi';
+import { btnTesta, campo, scelta } from './gestione/stile';
+import { btn, btnOro, btnRosso } from './sala/ui';
 
 interface StatusResponse {
   nginx: boolean;
@@ -25,22 +25,31 @@ interface LogResponse {
 
 const API_BASE = '/admin/api';
 
-function statusBadge(label: string, ok: boolean | null) {
-  return (
-    <div key={label} className={`flex items-center gap-3 p-4 rounded-2xl border ${'bg-surface border-surface-light'}`}>
-      {ok === null ? (
-        <div className="w-5 h-5 rounded-full border-2 border-gray-600 border-t-transparent animate-spin" />
-      ) : ok ? (
-        <CheckCircle2 className="text-emerald-500" size={20} />
-      ) : (
-        <XCircle className="text-rose-500" size={20} />
-      )}
-      <span className={`font-bold text-sm ${ok === false ? 'text-rose-400' : 'text-white'}`}>{label}</span>
-    </div>
-  );
-}
+const SCHEDA = 'p-4 rounded-[20px] bg-surface flex flex-col gap-3';
+const SERVIZI: { campo: keyof StatusResponse; nome: string }[] = [
+  { campo: 'nginx', nome: 'Sito' },
+  { campo: 'printAgent', nome: 'Stampante' },
+  { campo: 'ecrAgent', nome: 'POS e cassa fiscale' },
+  { campo: 'waAgent', nome: 'WhatsApp' },
+  { campo: 'webhook', nome: 'Aggiornamenti automatici' },
+  { campo: 'adminServer', nome: 'Questo pannello' },
+];
+const AZIONI = [
+  { id: 'git', endpoint: 'autopull', nome: 'Cerca aggiornamenti', conferma: false },
+  { id: 'print', endpoint: 'restart-print', nome: 'Riavvia stampante', conferma: false },
+  { id: 'nginx', endpoint: 'restart-nginx', nome: 'Riavvia sito', conferma: true },
+  { id: 'webhook', endpoint: 'restart-webhook', nome: 'Riavvia aggiornamenti', conferma: false },
+  { id: 'admin', endpoint: 'restart-admin', nome: 'Riavvia pannello', conferma: false },
+];
+const FILE_OPTIONS = [
+  { key: 'app-env', label: 'App' },
+  { key: 'print-env', label: 'Stampante' },
+  { key: 'ecr-env', label: 'POS e cassa' },
+  { key: 'wa-env', label: 'WhatsApp' },
+];
 
 export default function SystemPanelView() {
+  const navigate = useNavigate();
   const { addToast } = useToast();
   const { confirm } = useConfirm();
   const [status, setStatus] = useState<StatusResponse | null>(null);
@@ -50,14 +59,8 @@ export default function SystemPanelView() {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [authError, setAuthError] = useState(false);
 
-  // File editor
-  const FILE_OPTIONS = [
-    { key: 'app-env',   label: 'App (.env)' },
-    { key: 'ecr-env',   label: 'ECR Agent (.env)' },
-    { key: 'print-env', label: 'Print Agent (.env)' },
-    { key: 'wa-env',    label: 'WhatsApp (.env)' },
-  ];
-  const [selectedFile, setSelectedFile] = useState('app-env');
+  /** File aperto: si imposta solo quando il contenuto è arrivato, così non se ne salva uno vuoto o quello di un altro. */
+  const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [fileContent, setFileContent] = useState('');
   const [fileLoading, setFileLoading] = useState(false);
   const [fileSaving, setFileSaving] = useState(false);
@@ -104,7 +107,7 @@ export default function SystemPanelView() {
 
   const runAction = async (action: string, endpoint: string, label: string, destructive = false) => {
     if (destructive) {
-      const ok = await confirm({ title: label, message: `Confermi "${label}"? I servizi coinvolti si fermeranno per qualche secondo.`, destructive: true });
+      const ok = await confirm({ title: `${label}?`, message: 'Si ferma per qualche secondo: meglio non farlo durante il servizio.', confirmLabel: 'Riavvia', destructive: true });
       if (!ok) return;
     }
     setBusyAction(action);
@@ -131,7 +134,7 @@ export default function SystemPanelView() {
       const res = await fetch(`${API_BASE}/file?name=${name}`, { headers: authHeaders() });
       if (res.status === 401) { setAuthError(true); return; }
       const data = await res.json();
-      if (data.ok) setFileContent(data.content);
+      if (data.ok) { setFileContent(data.content); setSelectedFile(name); }
       else addToast({ type: 'error', title: 'Errore', message: data.error || 'Impossibile leggere il file.' });
     } catch {
       addToast({ type: 'error', title: 'Errore', message: 'Impossibile contattare il pannello sistema.' });
@@ -141,6 +144,7 @@ export default function SystemPanelView() {
   };
 
   const saveFile = async () => {
+    if (!selectedFile) return;
     setFileSaving(true);
     try {
       const res = await fetch(`${API_BASE}/file?name=${selectedFile}`, {
@@ -160,143 +164,54 @@ export default function SystemPanelView() {
   };
 
   return (
-    <div className={`min-h-screen ${'bg-charcoal text-gray-300'} font-sans p-4 md:p-10`}>
-      <div className="max-w-4xl mx-auto">
-        <header className="flex items-center justify-between mb-8">
-          <div className="flex items-center gap-3">
-            <Link to="/settings" className={`p-2 rounded-xl ${'bg-surface text-gray-500 hover:text-white'}`}>
-              <ArrowLeft size={20} />
-            </Link>
-            <div>
-              <h1 className="text-2xl md:text-3xl font-bold text-white">Pannello Servizi</h1>
-              <p className="text-sm text-gray-500">Stato e controllo dei servizi sul PC del locale.</p>
-            </div>
-          </div>
-          <button
-            onClick={fetchStatus}
-            disabled={loadingStatus}
-            className={`p-3 rounded-xl ${'bg-surface text-gray-400 hover:text-white'} disabled:opacity-40`}
-          >
-            <RefreshCw size={18} className={loadingStatus ? 'animate-spin' : ''} />
-          </button>
-        </header>
+    <div className="h-dvh flex flex-col gap-3 bg-charcoal text-white overflow-hidden px-4 pt-4 md:px-8 md:pt-6">
+      <Testata titolo="Servizi" sotto="Cosa gira sul server del locale" onIndietro={() => navigate('/settings')}>
+        <button onClick={() => void fetchStatus()} disabled={loadingStatus} aria-label="Aggiorna" className={btnTesta}><RefreshCw size={19} className={loadingStatus ? 'animate-spin' : ''} /></button>
+      </Testata>
 
-        {authError && (
-          <div className="mb-6 p-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-400 text-sm font-bold">
-            Accesso negato: serve il PIN di un amministratore. Esci e rientra col tuo PIN; se il problema resta,
-            controlla che <code>admin-server</code> sia in esecuzione.
-          </div>
-        )}
+      <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pb-8 flex flex-col gap-3">
+        {authError && <p role="alert" className="p-4 rounded-[20px] bg-[#4A1717] text-[#FCA5A5] text-base font-semibold">Serve il PIN di un amministratore: esci e rientra col tuo. Se non basta, controlla che admin-server sia acceso.</p>}
 
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-8">
-          {statusBadge('Nginx', status?.nginx ?? null)}
-          {statusBadge('Aggiornamento auto', status?.webhook ?? null)}
-          {statusBadge('Pannello Servizi', status?.adminServer ?? null)}
-          {statusBadge('Print Agent', status?.printAgent ?? null)}
-          {statusBadge('ECR Agent (POS)', status ? (status.ecrAgent ?? false) : null)}
-          {statusBadge('WhatsApp Agent', status ? (status.waAgent ?? false) : null)}
-        </div>
+        <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {SERVIZI.map(({ campo: c, nome }) => {
+            const acceso = status ? !!status[c] : null;
+            return (
+              <li key={c} className="min-h-[60px] px-4 py-2.5 rounded-[20px] bg-surface flex items-center gap-3 text-base font-semibold">
+                <span className="flex-1 min-w-0">{nome}</span>
+                <span className={`px-3 py-1 rounded-xl text-[15px] ${acceso === null ? 'bg-surface-light text-gray-300' : acceso ? 'bg-[#123B2E] text-[#6EE7B7]' : 'bg-[#4A1717] text-[#FCA5A5]'}`}>{acceso === null ? 'Controllo…' : acceso ? 'Acceso' : 'Spento'}</span>
+              </li>
+            );
+          })}
+        </ul>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-8">
-          <button
-            onClick={() => runAction('nginx', 'restart-nginx', 'Riavvia Nginx', true)}
-            disabled={busyAction !== null}
-            className={`flex items-center justify-center gap-2 ${'bg-surface border-surface-light hover:border-gold/40'} border rounded-2xl py-4 font-bold text-sm disabled:opacity-40`}
-          >
-            <Server size={16} /> Nginx
-          </button>
-          <button
-            onClick={() => runAction('print', 'restart-print', 'Riavvia Print Agent')}
-            disabled={busyAction !== null}
-            className={`flex items-center justify-center gap-2 ${'bg-surface border-surface-light hover:border-gold/40'} border rounded-2xl py-4 font-bold text-sm disabled:opacity-40`}
-          >
-            <Printer size={16} /> Print Agent
-          </button>
-          <button
-            onClick={() => runAction('webhook', 'restart-webhook', 'Riavvia aggiornamento automatico')}
-            disabled={busyAction !== null}
-            className={`flex items-center justify-center gap-2 ${'bg-surface border-surface-light hover:border-gold/40'} border rounded-2xl py-4 font-bold text-sm disabled:opacity-40`}
-          >
-            <Radio size={16} /> Auto-update
-          </button>
-          <button
-            onClick={() => runAction('admin', 'restart-admin', 'Riavvia Pannello Servizi')}
-            disabled={busyAction !== null}
-            className={`flex items-center justify-center gap-2 ${'bg-surface border-surface-light hover:border-gold/40'} border rounded-2xl py-4 font-bold text-sm disabled:opacity-40`}
-          >
-            <LayoutDashboard size={16} /> Pannello
-          </button>
-          <button
-            onClick={() => runAction('git', 'autopull', 'Aggiorna da Git')}
-            disabled={busyAction !== null}
-            className={`flex items-center justify-center gap-2 ${'bg-surface border-surface-light hover:border-gold/40'} border rounded-2xl py-4 font-bold text-sm disabled:opacity-40`}
-          >
-            <GitPullRequest size={16} /> Aggiorna da Git
-          </button>
-          <button
-            onClick={() => runAction('all', 'restart-all', 'Riavvia Tutti i Servizi', true)}
-            disabled={busyAction !== null}
-            className={`flex items-center justify-center gap-2 ${'bg-rose-500/10 border-rose-500/30 text-rose-400 hover:bg-rose-500/20'} border rounded-2xl py-4 font-bold text-sm disabled:opacity-40`}
-          >
-            <RefreshCw size={16} /> Riavvia Tutto
-          </button>
-        </div>
-
-        {/* File Editor */}
-        <div className={`${'bg-surface border-surface-light'} border rounded-2xl p-5 mb-6`}>
-          <div className="flex items-center gap-2 mb-4">
-            <FileEdit size={18} className="text-gold" />
-            <h2 className="font-bold text-white text-sm uppercase tracking-widest">Editor File Configurazione</h2>
-          </div>
-          <div className="flex gap-2 mb-3 flex-wrap">
-            {FILE_OPTIONS.map(f => (
-              <button
-                key={f.key}
-                onClick={() => { setSelectedFile(f.key); loadFile(f.key); }}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${selectedFile === f.key ? 'bg-gold text-black' : 'bg-charcoal text-gray-400 hover:text-white border border-surface-light'}`}
-              >
-                {f.label}
-              </button>
+        <section className={SCHEDA}>
+          <h2 className="text-xl font-bold">Riavvia o aggiorna</h2>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {AZIONI.map(a => (
+              <button key={a.id} onClick={() => void runAction(a.id, a.endpoint, a.nome, a.conferma)} disabled={busyAction !== null} className={`${btn} min-h-14 px-3 py-2 leading-tight`}>{busyAction === a.id ? 'Attendi…' : a.nome}</button>
             ))}
+            <button onClick={() => void runAction('all', 'restart-all', 'Riavvia tutto', true)} disabled={busyAction !== null} className={`${btnRosso} min-h-14 px-3 py-2`}>{busyAction === 'all' ? 'Attendi…' : 'Riavvia tutto'}</button>
           </div>
-          <textarea
-            value={fileContent}
-            onChange={e => setFileContent(e.target.value)}
-            disabled={fileLoading}
-            rows={12}
-            spellCheck={false}
-            className="w-full bg-black/40 border border-surface-light rounded-xl p-4 font-mono text-xs text-gray-300 outline-none focus:border-gold resize-y disabled:opacity-50"
-            placeholder={fileLoading ? 'Caricamento...' : 'Seleziona un file per modificarlo'}
-          />
-          <div className="flex justify-end mt-3">
-            <button
-              onClick={saveFile}
-              disabled={fileSaving || fileLoading}
-              className="flex items-center gap-2 bg-gold hover:bg-gold-hover text-black font-bold py-2.5 px-5 rounded-xl text-sm disabled:opacity-40 transition-all"
-            >
-              <Save size={16} /> {fileSaving ? 'Salvataggio...' : 'Salva'}
-            </button>
-          </div>
-        </div>
+        </section>
 
-        <div className={`${'bg-surface border-surface-light'} border rounded-2xl p-5`}>
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <ScrollText size={18} className="text-gold" />
-              <h2 className="font-bold text-white text-sm uppercase tracking-widest">Log Aggiornamenti (log_git.txt)</h2>
-            </div>
-            <button
-              onClick={fetchLog}
-              disabled={loadingLog}
-              className="text-xs font-bold text-gray-500 hover:text-white disabled:opacity-40"
-            >
-              Aggiorna
-            </button>
+        <section className={SCHEDA}>
+          <h2 className="text-xl font-bold">File di configurazione</h2>
+          <div className="flex flex-wrap gap-2">
+            {FILE_OPTIONS.map(f => <button key={f.key} onClick={() => void loadFile(f.key)} disabled={fileLoading} aria-pressed={selectedFile === f.key} className={scelta(selectedFile === f.key)}>{f.label}</button>)}
           </div>
-          <div className="bg-black/40 rounded-xl p-4 max-h-96 overflow-y-auto font-mono text-xs text-gray-400 whitespace-pre-wrap break-all">
-            {log.length === 0 ? 'Nessuna riga di log disponibile.' : log.join('\n')}
+          {selectedFile && <>
+            <textarea value={fileContent} onChange={e => setFileContent(e.target.value)} rows={12} spellCheck={false} aria-label="Contenuto del file" className={`${campo} font-mono !text-[15px]`} />
+            <button onClick={() => void saveFile()} disabled={fileSaving || fileLoading} className={`${btnOro} h-14 text-lg`}>{fileSaving ? 'Salvo…' : 'Salva'}</button>
+          </>}
+        </section>
+
+        <section className={SCHEDA}>
+          <div className="flex items-center gap-3">
+            <h2 className="flex-1 text-xl font-bold">Ultimi aggiornamenti</h2>
+            <button onClick={() => void fetchLog()} disabled={loadingLog} className={`${btn} h-12 px-4 text-[15px]`}>Aggiorna</button>
           </div>
-        </div>
+          <pre className="max-h-96 overflow-y-auto custom-scrollbar p-4 rounded-2xl bg-charcoal font-mono text-[15px] text-gray-300 whitespace-pre-wrap break-all">{log.length === 0 ? 'Niente da mostrare.' : log.join('\n')}</pre>
+        </section>
       </div>
     </div>
   );

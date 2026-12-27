@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react';
+import { Printer } from 'lucide-react';
 import { getPrintAgentUrl } from '../lib/printConfig';
 
 type Status = 'checking' | 'online' | 'offline' | 'error';
 
-export default function PrinterStatusBadge({ size = 'sm' }: { size?: 'sm' | 'md' }) {
+const STATI: Record<Status, { testo: string; colore: string }> = {
+  checking: { testo: 'Controllo la stampante', colore: 'text-amber-300 animate-pulse' },
+  online: { testo: 'Stampante a posto', colore: 'text-emerald-400' },
+  offline: { testo: 'Stampante, aspetto la rete', colore: 'text-amber-300 animate-pulse' },
+  error: { testo: 'Stampante non raggiungibile', colore: 'text-red-400 animate-pulse' },
+};
+
+/** Simbolo della stampante: verde a posto, rosso se non risponde. */
+export default function PrinterStatusBadge() {
   const [status, setStatus] = useState<Status>('checking');
 
   useEffect(() => {
@@ -20,28 +29,6 @@ export default function PrinterStatusBadge({ size = 'sm' }: { size?: 'sm' | 'md'
     return () => { cancelled = true; clearInterval(id); };
   }, []);
 
-  const colorMap: Record<Status, string> = {
-    checking: 'bg-amber-500',
-    online: 'bg-emerald-500',
-    offline: 'bg-amber-500',
-    error: 'bg-red-500',
-  };
-
-  const labelMap: Record<Status, string> = {
-    checking: 'Verifica...',
-    online: 'Stampante OK',
-    offline: 'In attesa rete...',
-    error: 'Stampante non raggiungibile',
-  };
-
-  const dotSize = size === 'sm' ? 'w-2 h-2' : 'w-3 h-3';
-
-  return (
-    <div className="flex items-center gap-1.5 group relative" title={labelMap[status]}>
-      <div className={`${dotSize} rounded-full ${colorMap[status]} ${status === 'online' ? '' : 'animate-pulse'} shadow-lg`} />
-      <span className="hidden group-hover:inline absolute top-full left-1/2 -translate-x-1/2 mt-1.5 px-2 py-1 bg-charcoal border border-surface-light rounded-lg text-[9px] font-black text-white whitespace-nowrap uppercase tracking-wider z-50 shadow-xl pointer-events-none">
-        {labelMap[status]}
-      </span>
-    </div>
-  );
+  const { testo, colore } = STATI[status];
+  return <span role="img" aria-label={testo} title={testo} className={`inline-flex ${colore}`}><Printer size={18} /></span>;
 }

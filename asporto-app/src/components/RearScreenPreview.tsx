@@ -19,7 +19,7 @@ export default function RearScreenPreview() {
           <>
             {frame.artwork && <img src={frame.artwork} alt="" className="h-full aspect-square rounded-2xl" />}
             <div className="min-w-0">
-              <p className="text-2xl md:text-4xl font-black text-white truncate">{frame.title}</p>
+              <p className="text-2xl md:text-4xl font-bold text-white truncate">{frame.title}</p>
               <p className="text-lg md:text-2xl font-bold text-gray-400 truncate mt-2">{frame.subtitle}</p>
             </div>
           </>

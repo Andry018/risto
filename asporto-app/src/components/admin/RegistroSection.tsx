@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toLocalISODate } from '../../lib/dateUtils';
+import { SceltaGiorno } from '../gestione/Pezzi';
 import { euro } from '../sala/ui';
 import { useToast } from '../Toast';
 
@@ -34,7 +34,6 @@ const FILTRI = [
   { id: 'soldi', label: 'Incassi', azioni: ['pagamento', 'chiuso', 'venduto'] },
 ] as const;
 const MAX = 500;
-const PASSO = 'w-12 h-12 rounded-2xl border border-surface-light bg-surface text-gray-300 flex items-center justify-center disabled:opacity-30 active:scale-95';
 
 const giorno = (day: string, delta = 0) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d + delta); };
 
@@ -59,19 +58,13 @@ export default function RegistroSection() {
   }, [day, addToast]);
   useEffect(() => { void carica(); }, [carica]);
 
-  const oggi = day === toLocalISODate();
   const azioni: readonly string[] | null = FILTRI.find(f => f.id === filtro)!.azioni;
   const persone = [...new Set(voci.map(v => v.operatore))].sort();
   const righe = voci.filter(v => (!azioni || azioni.includes(v.azione)) && (!chi || v.operatore === chi));
 
   return (
     <section className="max-w-3xl mx-auto space-y-4">
-      <div className="flex items-center gap-2">
-        <button onClick={() => setDay(toLocalISODate(giorno(day, -1)))} aria-label="Giorno precedente" className={PASSO}><ChevronLeft size={20} /></button>
-        <p className="flex-1 text-center text-lg font-semibold text-white">{oggi ? 'Oggi' : giorno(day).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-        <button onClick={() => setDay(toLocalISODate(giorno(day, 1)))} disabled={oggi} aria-label="Giorno successivo" className={PASSO}><ChevronRight size={20} /></button>
-        <button onClick={() => void carica()} aria-label="Aggiorna" className={PASSO}><RefreshCw size={18} className={caricamento ? 'animate-spin' : ''} /></button>
-      </div>
+      <SceltaGiorno giorno={day} carica={caricamento} onCambia={setDay} onAggiorna={() => void carica()} />
       <div className="flex flex-wrap gap-2">
         {FILTRI.map(f => (
           <button key={f.id} onClick={() => setFiltro(f.id)} aria-pressed={filtro === f.id}

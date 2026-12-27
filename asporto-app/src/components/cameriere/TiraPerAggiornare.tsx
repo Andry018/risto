@@ -17,8 +17,8 @@ export default function TiraPerAggiornare({ distanza, inCorso }: { distanza: num
             style={{ transform: `rotate(${distanza * 3}deg)` }}
           />
         )}
-        <span className="text-[12px] font-black uppercase tracking-widest text-gold">
-          {inCorso ? 'AGGIORNAMENTO...' : 'RILASCIA PER AGGIORNARE'}
+        <span className="text-[15px] font-semibold text-gold">
+          {inCorso ? 'Aggiorno…' : 'Rilascia per aggiornare'}
         </span>
       </div>
     </div>

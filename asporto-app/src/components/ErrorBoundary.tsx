@@ -1,4 +1,5 @@
 import { Component, type ReactNode, type ErrorInfo } from 'react';
+import { btnOro } from './sala/ui';
 
 interface Props { children: ReactNode; }
 interface State { hasError: boolean; error?: Error; }
@@ -17,17 +18,10 @@ export default class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-charcoal flex items-center justify-center p-8">
-          <div className="bg-surface border border-surface-light rounded-[40px] p-10 max-w-md text-center">
-            <h1 className="text-2xl font-black text-red-500 mb-4">Errore</h1>
-            <p className="text-gray-400 mb-6">Si è verificato un errore imprevisto.</p>
-            <button
-              onClick={() => window.location.reload()}
-              className="bg-gold text-black font-black py-3 px-8 rounded-2xl hover:bg-gold-hover transition-all"
-            >
-              RICARICA
-            </button>
-          </div>
+        <div className="min-h-dvh bg-charcoal text-white flex flex-col items-center justify-center gap-4 p-8 text-center">
+          <h1 className="text-[26px] font-bold leading-tight">Qualcosa si è bloccato</h1>
+          <p className="max-w-md text-base text-gray-300">Ricarica la pagina. Quello che avevi già salvato c'è ancora.</p>
+          <button onClick={() => window.location.reload()} className={`${btnOro} h-14 px-8 text-lg`}>Ricarica</button>
         </div>
       );
     }

@@ -65,7 +65,7 @@ export default function BarraSezioni({ now }: { now: Date }) {
         <div ref={menuRef} className="relative">
           <button onClick={() => setAperto(a => !a)} aria-expanded={aperto} className={`${voce} relative ${aperto ? 'bg-surface-light text-white' : 'text-gray-400'}`}>
             Altro
-            {daLeggere > 0 && <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-emerald-500 text-black text-[12px] font-bold">{daLeggere > 99 ? '99+' : daLeggere}</span>}
+            {daLeggere > 0 && <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-emerald-500 text-black text-sm font-bold">{daLeggere > 99 ? '99+' : daLeggere}</span>}
           </button>
           {aperto && (
             <div className="absolute top-full right-0 lg:right-auto lg:left-0 mt-2 z-50 w-[340px] p-2 grid grid-cols-2 gap-1 rounded-3xl bg-surface border border-surface-light shadow-2xl">
@@ -91,7 +91,7 @@ export default function BarraSezioni({ now }: { now: Date }) {
       </nav>
       <div className="ml-auto flex items-center gap-3 shrink-0">
         <PrinterStatusBadge />
-        <SyncStatusIndicator compact />
+        <SyncStatusIndicator />
         <span className="text-xl lg:text-2xl font-bold text-white tabular-nums">{now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</span>
       </div>
       <ChangelogModal isOpen={novita} onClose={() => setNovita(false)} />

@@ -29,9 +29,9 @@ export default function MenuQRPrint() {
       <div className="no-print fixed top-4 right-4 z-50 flex gap-3">
         <button
           onClick={() => window.print()}
-          className="bg-gold text-black font-black px-6 py-3 rounded-2xl shadow-xl hover:brightness-110 transition-all flex items-center gap-2"
+          className="h-14 px-7 rounded-2xl bg-gold text-black text-lg font-bold shadow-xl flex items-center gap-2 active:scale-[0.97]"
         >
-          <Printer size={18} /> STAMPA
+          <Printer size={20} /> Stampa
         </button>
       </div>
 
@@ -52,7 +52,7 @@ export default function MenuQRPrint() {
               return (
                 <div key={table} className="flex flex-col items-center justify-center p-2" style={{ width: '25%', height: '20%', boxSizing: 'border-box' }}>
                   <div className="flex flex-col items-center">
-                    <p className="text-[8px] font-black text-gray-700 uppercase tracking-wider mb-1">{table}</p>
+                    <p className="text-[13px] font-bold text-black mb-1">{table}</p>
                     <QRCodeCanvas value={url} size={80} bgColor="#ffffff" fgColor="#000000" level="M" />
                     <p className="text-[5px] font-mono text-gray-400 mt-1 leading-tight text-center break-all max-w-[80px]">
                       {url}

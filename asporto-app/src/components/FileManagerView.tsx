@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
-import { 
-  FolderOpen, FileText, Save, Trash2, Plus, RefreshCw, 
-  ChevronRight, Download, Upload, X, 
-  Code 
-} from 'lucide-react';
+import { ArrowUp, FileText, FolderOpen, RefreshCw } from 'lucide-react';
+import { useConfirm } from './ConfirmModal';
+import { usePrompt } from './PromptModal';
 import { useToast } from './Toast';
+import Foglio from './cameriere/Foglio';
+import { Vuoto } from './gestione/Pezzi';
+import { btnTesta, campo, scelta } from './gestione/stile';
+import { btn, btnOro } from './sala/ui';
 import { staffAuthHeaders } from '../lib/supabase';
 
 // Servito da admin-server (gira sul CT, vede /opt/risto), stessa auth del Pannello Sistema
@@ -29,6 +31,8 @@ export default function FileManagerView() {
   // Solo addToast (stabile): l'oggetto di useToast() cambia a ogni toast e
   // metterlo nelle dipendenze di loadFiles causava un loop di richieste sugli errori
   const { addToast } = useToast();
+  const { confirm } = useConfirm();
+  const { prompt } = usePrompt();
 
   const api = async (action: string, path: string, data?: Record<string, unknown>) => {
     const res = await fetch(FILE_MANAGER_URL, {
@@ -61,7 +65,7 @@ export default function FileManagerView() {
       });
       setFiles(list);
     } catch (e) {
-      addToast({ type: 'error', title: 'Errore', message: e instanceof Error ? e.message : 'Caricamento fallito' });
+      addToast({ type: 'error', title: 'Non riuscito', message: e instanceof Error ? e.message : 'Caricamento fallito' });
     } finally {
       setLoading(false);
     }
@@ -85,13 +89,13 @@ export default function FileManagerView() {
   };
 
   const openFile = async (file: FileEntry) => {
-    setSelectedFile(file);
     try {
       const res = await api('read', `${currentPath}/${file.name}`);
       setFileContent(res.content);
       setEditing(false);
+      setSelectedFile(file);
     } catch (e) {
-      addToast({ type: 'error', title: 'Errore', message: e instanceof Error ? e.message : 'Lettura fallita' });
+      addToast({ type: 'error', title: 'Non riuscito', message: e instanceof Error ? e.message : 'Lettura fallita' });
     }
   };
 
@@ -102,12 +106,12 @@ export default function FileManagerView() {
       addToast({ type: 'success', title: 'Salvato', message: `${selectedFile.name} aggiornato` });
       setEditing(false);
     } catch (e) {
-      addToast({ type: 'error', title: 'Errore', message: e instanceof Error ? e.message : 'Salvataggio fallito' });
+      addToast({ type: 'error', title: 'Non riuscito', message: e instanceof Error ? e.message : 'Salvataggio fallito' });
     }
   };
 
   const createFile = async (isDir: boolean) => {
-    const name = prompt(isDir ? 'Nome cartella:' : 'Nome file:');
+    const name = (await prompt({ title: isDir ? 'Nuova cartella' : 'Nuovo file', message: 'Come si chiama?' }))?.trim();
     if (!name) return;
     try {
       if (isDir) {
@@ -118,19 +122,19 @@ export default function FileManagerView() {
       addToast({ type: 'success', title: 'Creato', message: `${name} creato` });
       loadFiles();
     } catch (e) {
-      addToast({ type: 'error', title: 'Errore', message: e instanceof Error ? e.message : 'Creazione fallita' });
+      addToast({ type: 'error', title: 'Non riuscito', message: e instanceof Error ? e.message : 'Creazione fallita' });
     }
   };
 
   const deleteItem = async (file: FileEntry) => {
-    if (!confirm(`Eliminare ${file.name}?`)) return;
+    if (!(await confirm({ title: `Eliminare ${file.name}?`, message: 'È un file del server: non si può recuperare.', confirmLabel: 'Elimina', destructive: true }))) return;
     try {
       await api('delete', `${currentPath}/${file.name}`);
       addToast({ type: 'success', title: 'Eliminato', message: `${file.name} rimosso` });
       loadFiles();
       if (selectedFile?.name === file.name) setSelectedFile(null);
     } catch (e) {
-      addToast({ type: 'error', title: 'Errore', message: e instanceof Error ? e.message : 'Eliminazione fallita' });
+      addToast({ type: 'error', title: 'Non riuscito', message: e instanceof Error ? e.message : 'Eliminazione fallita' });
     }
   };
 
@@ -145,7 +149,7 @@ export default function FileManagerView() {
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      addToast({ type: 'error', title: 'Errore', message: e instanceof Error ? e.message : 'Download fallito' });
+      addToast({ type: 'error', title: 'Non riuscito', message: e instanceof Error ? e.message : 'Download fallito' });
     }
   };
 
@@ -163,219 +167,67 @@ export default function FileManagerView() {
         addToast({ type: 'success', title: 'Caricato', message: file.name });
         loadFiles();
       } catch (e) {
-        addToast({ type: 'error', title: 'Errore', message: e instanceof Error ? e.message : 'Upload fallito' });
+        addToast({ type: 'error', title: 'Non riuscito', message: e instanceof Error ? e.message : 'Upload fallito' });
       }
     };
     reader.readAsDataURL(file);
     e.target.value = '';
   };
 
-  const getIcon = (file: FileEntry) => {
-    if (file.isDirectory) return <FolderOpen size={16} className="text-amber-500" />;
-    const ext = file.name.split('.').pop()?.toLowerCase();
-    if (['ts','tsx','js','jsx','json','sql','sh','py','md','yml','yaml','toml','ini','conf','cfg'].includes(ext || '')) 
-      return <Code size={16} className="text-sky-500" />;
-    if (['txt','log'].includes(ext || '')) return <FileText size={16} className="text-gray-500" />;
-    return <FileText size={16} className="text-gray-400" />;
-  };
-
-  const formatSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes}B`;
-    if (bytes < 1024*1024) return `${(bytes/1024).toFixed(1)}KB`;
-    return `${(bytes/1024/1024).toFixed(1)}MB`;
-  };
-
-  const filteredFiles = searchQuery 
-    ? files.filter(f => f.name.toLowerCase().includes(searchQuery.toLowerCase()))
-    : files;
+  const cerca = searchQuery.trim().toLowerCase();
+  const visibili = files.filter(f => f.name.toLowerCase().includes(cerca));
 
   return (
-    <div className="h-full flex flex-col bg-charcoal text-white">
-      {/* Toolbar */}
-      <div className="flex items-center gap-3 p-3 bg-surface border-b border-surface-light shrink-0">
-        <div className="flex items-center gap-2 flex-1 min-w-0">
-          <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Path:</span>
-          <span className="font-mono text-xs text-gray-300 truncate flex-1">
-            /{currentPath === '.' ? '' : currentPath}
-          </span>
-        </div>
-        <div className="flex items-center gap-1">
-          <input 
-            type="text" 
-            placeholder="Cerca..." 
-            value={searchQuery} 
-            onChange={e => setSearchQuery(e.target.value)}
-            className="w-48 bg-charcoal border border-surface-light rounded-xl px-3 py-1.5 text-white text-xs outline-none focus:border-gold placeholder:text-gray-600"
-          />
-          <label className="flex items-center gap-1 cursor-pointer p-2 rounded-xl hover:bg-surface-light transition-all" title="Mostra nascosti">
-            <input type="checkbox" checked={showHidden} onChange={e => setShowHidden(e.target.checked)} className="w-4 h-4 accent-gold" />
-            <span className="text-[10px] font-black text-gray-500 uppercase">Hidden</span>
-          </label>
-          <button onClick={loadFiles} disabled={loading} className="p-2 rounded-xl bg-charcoal border border-surface-light text-gray-400 hover:text-white hover:border-gold/50 transition-all disabled:opacity-50" title="Aggiorna">
-            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-          </button>
-          <input type="file" id="upload-input" onChange={handleUpload} className="hidden" />
-          <label htmlFor="upload-input" className="p-2 rounded-xl bg-charcoal border border-surface-light text-gray-400 hover:text-white hover:border-gold/50 transition-all cursor-pointer" title="Carica file">
-            <Upload size={16} />
-          </label>
-        </div>
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <button onClick={() => navigate('..')} disabled={currentPath === '.'} aria-label="Cartella superiore" className={btnTesta}><ArrowUp size={21} /></button>
+        <p className="flex-1 min-w-0 text-base font-semibold break-all">/{currentPath === '.' ? '' : currentPath}</p>
+        <button onClick={() => void loadFiles()} disabled={loading} aria-label="Aggiorna" className={btnTesta}><RefreshCw size={19} className={loading ? 'animate-spin' : ''} /></button>
+      </div>
+      <input type="text" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Cerca in questa cartella" aria-label="Cerca in questa cartella" className={campo} />
+      <div className="flex flex-wrap gap-2">
+        <button onClick={() => void createFile(false)} className={scelta(false)}>Nuovo file</button>
+        <button onClick={() => void createFile(true)} className={scelta(false)}>Nuova cartella</button>
+        <label className={`${scelta(false)} inline-flex items-center cursor-pointer`}>Carica un file<input type="file" onChange={handleUpload} className="hidden" /></label>
+        <button onClick={() => setShowHidden(v => !v)} aria-pressed={showHidden} className={scelta(showHidden)}>File nascosti</button>
       </div>
 
-      {/* File List */}
-      <div className="flex-1 overflow-auto split-w-0 relative min-h-0">
-        {/* Directory tree */}
-        <div className="w-72 border-r border-surface-light bg-surface/50 flex flex-col min-h-0">
-          <div className="p-3 border-b border-surface-light bg-charcoal/50">
-            <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Directory</span>
-          </div>
-          <div className="flex-1 overflow-auto custom-scrollbar">
-            <div className="p-2 space-y-1">
-              {currentPath !== '.' && (
-                <button onClick={() => navigate('..')} className="w-full flex items-center gap-2 px-2 py-1.5 rounded-xl hover:bg-surface-light transition-all text-left">
-                  <ChevronRight size={14} className="rotate-180 text-gray-500" />
-                  <span className="text-xs font-medium text-gray-400 truncate">.. (su)</span>
-                </button>
-              )}
-              {files.filter(f => f.isDirectory).map(f => (
-                <button 
-                  key={f.name} 
-                  onClick={() => navigate(f.name)}
-                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-xl transition-all text-left ${
-                    selectedFile?.name === f.name && !editing 
-                      ? 'bg-gold/10 text-gold' 
-                      : 'hover:bg-surface-light text-white'
-                  }`}
-                >
-                  <FolderOpen size={14} className="text-amber-500" />
-                  <span className="text-xs font-medium truncate">{f.name}</span>
-                </button>
-              ))}
-              {files.filter(f => f.isDirectory).length === 0 && currentPath === '.' && (
-                <p className="text-[10px] text-gray-600 px-2 py-4 text-center">Nessuna cartella</p>
-              )}
-            </div>
-          </div>
-        </div>
+      {visibili.length === 0 && <Vuoto icona={<FolderOpen size={36} />} titolo={loading ? 'Carico…' : 'Niente qui'} />}
+      <ul className="rounded-[20px] bg-surface divide-y divide-surface-light overflow-hidden">
+        {visibili.map(f => (
+          <li key={f.name}>
+            <button onClick={() => f.isDirectory ? navigate(f.name) : void openFile(f)} className="w-full min-h-[60px] px-4 py-2 flex items-center gap-3 text-left active:bg-surface-light">
+              {f.isDirectory ? <FolderOpen size={22} className="shrink-0 text-[#FCD34D]" /> : <FileText size={22} className="shrink-0 text-gray-400" />}
+              <span className="flex-1 min-w-0">
+                <span className="block text-base font-semibold break-all">{f.name}</span>
+                {!f.isDirectory && <span className="block text-[15px] text-gray-400">{formatSize(f.size)}, {new Date(f.modified).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
 
-        {/* File list */}
-        <div className="flex-1 flex flex-col min-w-0">
-          <div className="p-3 border-b border-surface-light bg-charcoal/50 flex items-center justify-between">
-            <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">
-              File ({filteredFiles.filter(f => !f.isDirectory).length})
-            </span>
-            <div className="flex gap-1">
-              <button onClick={() => createFile(false)} className="p-2 rounded-xl bg-charcoal border border-surface-light text-gray-400 hover:text-white hover:border-gold/50 transition-all" title="Nuovo file">
-                <Plus size={14} />
-              </button>
-              <button onClick={() => createFile(true)} className="p-2 rounded-xl bg-charcoal border border-surface-light text-gray-400 hover:text-white hover:border-gold/50 transition-all" title="Nuova cartella">
-                <FolderOpen size={14} />
-              </button>
-            </div>
-          </div>
-          <div className="flex-1 overflow-auto custom-scrollbar">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="text-[10px] font-black text-gray-500 uppercase tracking-widest border-b border-surface-light">
-                  <th className="pb-3 pr-4 w-8"></th>
-                  <th className="pb-3 pr-4">Nome</th>
-                  <th className="pb-3 pr-4 text-right w-24">Dimensione</th>
-                  <th className="pb-3 text-right w-36">Modificato</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredFiles.filter(f => !f.isDirectory).map(file => (
-                  <tr key={file.name} className={`border-b border-surface-light/50 hover:bg-surface-light/30 transition-all ${
-                    selectedFile?.name === file.name && !editing ? 'bg-gold/5' : ''
-                  }`}>
-                    <td className="py-2.5 pr-4">
-                      {getIcon(file)}
-                    </td>
-                    <td className="py-2.5 pr-4">
-                      <button 
-                        onClick={() => openFile(file)}
-                        className="flex items-center gap-2 text-sm font-medium truncate w-full text-left hover:text-gold transition-colors"
-                      >
-                        {getIcon(file)}
-                        <span className="truncate">{file.name}</span>
-                      </button>
-                    </td>
-                    <td className="py-2.5 pr-4 text-right text-[10px] font-mono text-gray-500">
-                      {formatSize(file.size)}
-                    </td>
-                    <td className="py-2.5 text-right text-[10px] text-gray-500">
-                      {new Date(file.modified).toLocaleString('it-IT', { 
-                        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' 
-                      })}
-                    </td>
-                  </tr>
-                ))}
-                {filteredFiles.filter(f => !f.isDirectory).length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="py-8 text-center text-gray-600 text-sm">
-                      Nessun file
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Editor panel */}
-        {selectedFile && (
-          <div className="w-96 border-l border-surface-light bg-surface flex flex-col min-h-0 animate-in slide-in-from-right-2 duration-200">
-            <div className="p-3 border-b border-surface-light bg-charcoal/50 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2">
-                {getIcon(selectedFile)}
-                <span className="font-mono text-sm truncate max-w-[200px]">{selectedFile.name}</span>
-              </div>
-              <div className="flex items-center gap-1">
-                {!editing && (
-                  <>
-                    <button onClick={() => setEditing(true)} className="p-1.5 rounded-lg bg-charcoal border border-surface-light text-gray-400 hover:text-white hover:border-gold/50 transition-all" title="Modifica">
-                      <Code size={14} />
-                    </button>
-                    <button onClick={() => downloadFile(selectedFile!)} className="p-1.5 rounded-lg bg-charcoal border border-surface-light text-gray-400 hover:text-white hover:border-gold/50 transition-all" title="Download">
-                      <Download size={14} />
-                    </button>
-                    <button onClick={() => deleteItem(selectedFile!)} className="p-1.5 rounded-lg bg-charcoal border border-surface-light text-gray-400 hover:text-red-500 hover:border-red-500/50 transition-all" title="Elimina">
-                      <Trash2 size={14} />
-                    </button>
-                  </>
-                )}
-                {editing && (
-                  <>
-                    <button onClick={saveFile} className="px-3 py-1.5 bg-gold text-black text-[10px] font-black uppercase rounded-xl hover:bg-gold-hover transition-all" title="Salva (Ctrl+S)">
-                      <Save size={12} className="inline mr-1" /> Salva
-                    </button>
-                    <button onClick={() => setEditing(false)} className="p-1.5 rounded-lg bg-charcoal border border-surface-light text-gray-400 hover:text-white hover:border-gold/50 transition-all" title="Annulla">
-                      <X size={12} />
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-            <div className="flex-1 overflow-auto p-3">
-              <textarea
-                value={fileContent}
-                onChange={e => setFileContent(e.target.value)}
-                disabled={!editing}
-                className="w-full h-full font-mono text-xs bg-charcoal border border-surface-light rounded-xl p-3 text-white placeholder-gray-700 outline-none focus:border-gold resize-none"
-                spellCheck={false}
-                placeholder={editing ? 'Modifica il file...' : 'Clicca "Modifica" per editare'}
-              />
-            </div>
-            {editing && (
-              <div className="p-3 border-t border-surface-light bg-charcoal/50 flex items-center justify-end gap-2 shrink-0">
-                <span className="text-[10px] font-black text-gray-500 uppercase">Ctrl+S per salvare</span>
-                <button onClick={saveFile} className="px-4 py-2 bg-gold text-black text-[10px] font-black uppercase rounded-xl hover:bg-gold-hover transition-all">
-                  <Save size={12} className="inline mr-1" /> Salva
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      {selectedFile && (
+        <Foglio
+          titolo={selectedFile.name} sotto={editing ? 'Stai modificando il file' : undefined} onChiudi={() => setSelectedFile(null)} centrato largo="molto" fermo
+          piede={editing ? <>
+            <button onClick={() => setEditing(false)} className={`${btn} h-14 px-5`}>Annulla</button>
+            <button onClick={() => void saveFile()} className={`${btnOro} flex-1 h-14 text-lg`}>Salva</button>
+          </> : <>
+            <button onClick={() => void deleteItem(selectedFile)} className="h-14 px-4 rounded-2xl bg-[#4A1717] text-[#FCA5A5] font-bold active:scale-[0.97]">Elimina</button>
+            <button onClick={() => void downloadFile(selectedFile)} className={`${btn} flex-1 h-14`}>Scarica</button>
+            <button onClick={() => setEditing(true)} className={`${btnOro} flex-1 h-14`}>Modifica</button>
+          </>}
+        >
+          <textarea value={fileContent} onChange={e => setFileContent(e.target.value)} readOnly={!editing} rows={18} spellCheck={false} aria-label={`Contenuto di ${selectedFile.name}`} className={`${campo} font-mono !text-[15px] whitespace-pre`} />
+        </Foglio>
+      )}
     </div>
   );
+}
+
+function formatSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} byte`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1).replace('.', ',')} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
 }

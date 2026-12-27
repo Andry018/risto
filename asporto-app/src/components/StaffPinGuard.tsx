@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, type ReactNode } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowRight, Users, ChevronRight, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, ShieldAlert } from 'lucide-react';
 import {
   isStaffSessionValid,
   setStaffSessionValid,
@@ -18,6 +18,11 @@ import {
   type StaffRole,
 } from '../lib/staffAuth';
 import { STAFF_TOKEN_INVALID_EVENT } from '../lib/supabase';
+import CampoPin from './CampoPin';
+import { btnTesta } from './gestione/stile';
+import { btnOro } from './sala/ui';
+
+const RUOLI: Record<StaffRole, string> = { admin: 'Amministratore', waiter: 'Cameriere', kitchen: 'Cucina' };
 
 interface StaffPinGuardProps {
   children?: ReactNode;
@@ -96,90 +101,50 @@ export default function StaffPinGuard({ children, requiredRoles }: StaffPinGuard
     }
   }, [pin, selectedUserId, defaultPin, users, checking]);
 
+  const cambia = (id: string | null) => { setSelectedUserId(id); setError(null); setPin(''); };
+  const scelto = users.find(u => u.id === selectedUserId);
+
   if (!authed) {
     return (
-      <div className="min-h-screen bg-charcoal flex flex-col items-center justify-center p-6">
-        <div className="w-full max-w-sm bg-surface border border-surface-light rounded-[32px] p-8 shadow-2xl">
-          <div className="flex justify-center mb-6">
-            <div className="p-4 bg-gold/10 rounded-3xl text-gold border border-gold/20">
-              <Users size={36} strokeWidth={2.5} />
-            </div>
-          </div>
-          <h1 className="text-2xl font-black text-white text-center uppercase italic tracking-tight mb-1">
-            Accesso <span className="text-gold">Staff</span>
-          </h1>
-          <p className="text-center text-gray-400 text-[10px] font-bold uppercase tracking-widest mb-6">
-            Seleziona il tuo profilo
-          </p>
-
-          {!selectedUserId ? (
-            <div className="space-y-2 mb-6">
-              {users.map(user => (
-                <button key={user.id} onClick={() => { setSelectedUserId(user.id); setError(null); setPin(''); }}
-                  className="w-full flex items-center justify-between p-4 bg-charcoal border border-surface-light rounded-2xl hover:border-gold/40 transition-all text-left group"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-surface rounded-xl flex items-center justify-center text-gold font-black group-hover:bg-gold group-hover:text-black transition-all">
-                      {user.name.charAt(0).toUpperCase()}
-                    </div>
-                    <div>
-                      <p className="font-bold text-white text-sm">{user.name}</p>
-                      <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">{user.role}</p>
-                    </div>
-                  </div>
-                  <ChevronRight size={18} className="text-gray-400" />
-                </button>
-              ))}
-              {defaultPin && users.length === 0 && (
-                <button onClick={() => setSelectedUserId(null)}
-                  className="w-full flex items-center justify-between p-4 bg-charcoal border border-dashed border-surface-light rounded-2xl hover:border-gold/30 transition-all"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-surface rounded-xl flex items-center justify-center text-gray-400 font-black">?</div>
-                    <div>
-                      <p className="font-bold text-gray-400 text-sm">PIN predefinito</p>
-                      <p className="text-[9px] font-black text-gray-400 uppercase">Login legacy</p>
-                    </div>
-                  </div>
-                  <ChevronRight size={18} className="text-gray-400" />
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="mb-6">
-              <button onClick={() => { setSelectedUserId(null); setError(null); setPin(''); }}
-                className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-4 flex items-center gap-1 hover:text-white"
-              >
-                <ArrowRight size={12} className="rotate-180" /> Cambia utente
-              </button>
-              <p className="text-center text-white font-bold text-sm mb-4">
-                {users.find(u => u.id === selectedUserId)?.name || 'Operatore'}
-              </p>
-              <input type="password" inputMode="numeric" pattern="[0-9]*" value={pin} onChange={e => { setPin(e.target.value); setError(null); }}
-                onKeyDown={e => { if (e.key === 'Enter') void submit(); }} placeholder="PIN"
-                className="w-full bg-charcoal border border-surface-light rounded-2xl px-5 py-4 text-center text-2xl font-black tracking-[0.5em] text-white placeholder:text-gray-400 outline-none focus:border-gold mb-4"
-              />
-              {error && <p className="text-red-400 text-xs font-bold text-center mb-4 uppercase">{error}</p>}
-            </div>
-          )}
-
+      <div className="min-h-dvh bg-charcoal text-white flex flex-col items-center justify-center p-4">
+        <div className="w-full max-w-md">
           {selectedUserId ? (
-            <button onClick={() => void submit()} disabled={checking}
-              className="w-full bg-gold hover:bg-gold-hover text-black font-black py-4 rounded-2xl flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
-            >
-              {checking ? 'Verifica…' : 'Accedi'} <ArrowRight size={20} />
-            </button>
-          ) : users.length === 0 && defaultPin ? (
-            <button onClick={() => void submit()} disabled={!defaultPin}
-              className="w-full bg-gold hover:bg-gold-hover text-black font-black py-4 rounded-2xl flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-30"
-            >
-              Accedi con PIN <ArrowRight size={20} />
-            </button>
-          ) : null}
-
-          <p className="mt-6 text-[10px] text-gray-400 text-center font-bold uppercase tracking-widest">
-            Sessione su questo dispositivo
-          </p>
+            <>
+              <div className="mb-5 flex items-center gap-3">
+                <button onClick={() => cambia(null)} aria-label="Cambia utente" className={btnTesta}><ArrowLeft size={22} /></button>
+                <div className="min-w-0">
+                  <h1 className="text-[26px] font-bold leading-tight truncate">Ciao {scelto?.name || 'operatore'}</h1>
+                  <p className="text-base text-gray-300">Scrivi il tuo PIN</p>
+                </div>
+              </div>
+              <CampoPin valore={pin} errore={error} onCambia={v => { setPin(v); setError(null); }} onInvio={() => void submit()} />
+              <button onClick={() => void submit()} disabled={checking} className={`${btnOro} mt-4 w-full h-16 text-xl`}>{checking ? 'Verifico…' : 'Accedi'}</button>
+            </>
+          ) : (
+            <>
+              <h1 className="mb-5 text-[28px] font-bold leading-tight">Chi sei?</h1>
+              <div className="flex flex-col gap-2.5">
+                {users.map(user => (
+                  <button key={user.id} onClick={() => cambia(user.id)} className="w-full min-h-[72px] px-4 py-3 rounded-[20px] bg-surface flex items-center gap-4 text-left active:scale-[0.98] transition">
+                    <span aria-hidden className="w-12 h-12 shrink-0 rounded-2xl bg-surface-light text-gold text-xl font-bold flex items-center justify-center">{user.name.charAt(0).toUpperCase()}</span>
+                    <span className="min-w-0">
+                      <span className="block text-xl font-bold leading-tight break-words">{user.name}</span>
+                      <span className="block text-[15px] text-gray-300">{RUOLI[user.role]}</span>
+                    </span>
+                  </button>
+                ))}
+                {/* Prima configurazione: nessun operatore ancora creato */}
+                {users.length === 0 && defaultPin && (
+                  <>
+                    <p className="text-base text-gray-300">Non c'è ancora nessun operatore: entra con il PIN iniziale.</p>
+                    <CampoPin valore={pin} errore={error} onCambia={v => { setPin(v); setError(null); }} onInvio={() => void submit()} />
+                    <button onClick={() => void submit()} className={`${btnOro} h-16 text-xl`}>Accedi</button>
+                  </>
+                )}
+                {users.length === 0 && !defaultPin && <p className="text-base text-gray-300">Nessun operatore configurato. Chiedi all'amministratore.</p>}
+              </div>
+            </>
+          )}
         </div>
       </div>
     );
@@ -189,22 +154,11 @@ export default function StaffPinGuard({ children, requiredRoles }: StaffPinGuard
     const current = getCurrentUser();
     if (current && !hasPermission(current.role, requiredRoles)) {
       return (
-        <div className="min-h-screen bg-charcoal flex flex-col items-center justify-center p-6 text-center">
-          <div className="p-4 bg-red-500/10 rounded-3xl text-red-400 border border-red-500/20 mb-6">
-            <ShieldAlert size={36} strokeWidth={2.5} />
-          </div>
-          <h1 className="text-xl font-black text-white uppercase italic tracking-tight mb-2">
-            Accesso <span className="text-red-400">non autorizzato</span>
-          </h1>
-          <p className="text-gray-400 text-sm font-bold mb-8 max-w-xs">
-            {current.name}, il tuo ruolo ({current.role}) non ha accesso a questa sezione.
-          </p>
-          <button
-            onClick={() => { clearStaffSession(); setSelectedUserId(null); setPin(''); setAuthed(false); }}
-            className="bg-gold hover:bg-gold-hover text-black font-black py-3.5 px-6 rounded-2xl flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
-          >
-            Cambia operatore <ArrowRight size={18} />
-          </button>
+        <div className="min-h-dvh bg-charcoal text-white flex flex-col items-center justify-center p-6 text-center">
+          <ShieldAlert size={44} className="text-[#FCA5A5]" />
+          <h1 className="mt-4 text-[26px] font-bold leading-tight">Qui non puoi entrare</h1>
+          <p className="mt-2 mb-7 max-w-sm text-[17px] text-gray-300">{current.name}, questa sezione non è per il ruolo {RUOLI[current.role]}.</p>
+          <button onClick={() => { clearStaffSession(); setSelectedUserId(null); setPin(''); setAuthed(false); }} className={`${btnOro} h-14 px-7 text-lg`}>Cambia operatore</button>
         </div>
       );
     }

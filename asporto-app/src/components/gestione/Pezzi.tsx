@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { ArrowLeft, Minus, Plus } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Minus, Plus, RefreshCw } from 'lucide-react';
+import { toLocalISODate } from '../../lib/dateUtils';
 import { btnTesta } from './stile';
 
 export function Testata({ titolo, sotto, onIndietro, children }: {
@@ -69,6 +70,21 @@ export function Contatore({ valore, nome, onCambia }: { valore: number; nome: st
       <button type="button" onClick={() => onCambia(Math.max(1, valore - 1))} aria-label={`Meno ${nome}`} className={btnTesta}><Minus size={20} /></button>
       <span className="text-2xl font-bold text-white tabular-nums">{valore}</span>
       <button type="button" onClick={() => onCambia(valore + 1)} aria-label={`Più ${nome}`} className={btnTesta}><Plus size={20} /></button>
+    </div>
+  );
+}
+
+const spostaGiorno = (giorno: string, passo: number) => { const [y, m, d] = giorno.split('-').map(Number); return new Date(y, m - 1, d + passo); };
+
+/** Un giorno alla volta, fino a oggi, con il pulsante per ricaricare. */
+export function SceltaGiorno({ giorno, carica, onCambia, onAggiorna }: { giorno: string; carica: boolean; onCambia: (giorno: string) => void; onAggiorna: () => void }) {
+  const oggi = giorno === toLocalISODate();
+  return (
+    <div className="flex items-center gap-2">
+      <button onClick={() => onCambia(toLocalISODate(spostaGiorno(giorno, -1)))} aria-label="Giorno precedente" className={btnTesta}><ChevronLeft size={21} /></button>
+      <p className="flex-1 min-w-0 text-center text-lg font-semibold">{oggi ? 'Oggi' : spostaGiorno(giorno, 0).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+      <button onClick={() => onCambia(toLocalISODate(spostaGiorno(giorno, 1)))} disabled={oggi} aria-label="Giorno successivo" className={btnTesta}><ChevronRight size={21} /></button>
+      <button onClick={onAggiorna} disabled={carica} aria-label="Aggiorna" className={btnTesta}><RefreshCw size={19} className={carica ? 'animate-spin' : ''} /></button>
     </div>
   );
 }

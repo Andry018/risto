@@ -4,9 +4,10 @@ import Dialog from '../Dialog';
 
 /** Foglio che sale dal basso: titolo, contenuto che scorre e pulsanti sempre visibili. `centrato`: sul tablet sta al centro (`largo`: e occupa più schermo).
  *  Senza `onChiudi` non si può chiudere: serve mentre si aspetta il POS.
+ *  `sopra`: conferme e PIN, che si aprono anche da dentro un'altra finestra.
  *  `fermo`: toccando fuori non si chiude, per non perdere quello che si sta scrivendo. */
-export default function Foglio({ titolo, sotto, onChiudi, children, piede, centrato, largo, fermo }: {
-  titolo: string; sotto?: string; onChiudi?: () => void; children: ReactNode; piede?: ReactNode; centrato?: boolean; largo?: boolean | 'molto'; fermo?: boolean;
+export default function Foglio({ titolo, sotto, onChiudi, children, piede, centrato, largo, fermo, sopra }: {
+  titolo: string; sotto?: string; onChiudi?: () => void; children: ReactNode; piede?: ReactNode; centrato?: boolean; largo?: boolean | 'molto'; fermo?: boolean; sopra?: boolean;
 }) {
   return (
     <Dialog
@@ -14,7 +15,7 @@ export default function Foglio({ titolo, sotto, onChiudi, children, piede, centr
       onClose={() => onChiudi?.()}
       label={titolo}
       closeOnOverlay={!fermo}
-      overlayClassName={`z-[120] items-end justify-center p-0 bg-black/70 animate-in fade-in duration-150 ${centrato ? 'sm:items-center sm:p-6' : ''}`}
+      overlayClassName={`${sopra ? 'z-[300]' : 'z-[120]'} items-end justify-center p-0 bg-black/70 animate-in fade-in duration-150 ${centrato ? 'sm:items-center sm:p-6' : ''}`}
       panelClassName={`w-full max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden bg-surface rounded-t-[26px] text-white animate-in slide-in-from-bottom-4 duration-200 ${centrato ? `${largo === 'molto' ? 'sm:max-w-5xl' : largo ? 'sm:max-w-3xl' : 'sm:max-w-lg'} sm:rounded-[26px]` : ''}`}
     >
       <div className="shrink-0 px-4 pt-4 pb-3 flex items-center gap-3">
