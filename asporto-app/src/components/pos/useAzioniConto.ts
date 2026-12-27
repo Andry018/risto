@@ -133,6 +133,8 @@ export function useAzioniConto(conto: Conto, { tableId, tableName, daSala, ingre
 
       if (daSala) { onTornaInSala(); return; }
       setOrderSuccess(true);
+      // Senza, la scritta restava fissa al posto di Invia e Chiudi Conto
+      setTimeout(() => setOrderSuccess(false), 1500);
     } catch (error) {
       console.error('Error updating bill:', error);
       toast.addToast({ type: 'error', title: 'Errore', message: 'Errore durante l\'aggiornamento del conto.' });
