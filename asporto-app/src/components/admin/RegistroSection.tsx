@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { toLocalISODate } from '../../lib/dateUtils';
+import { euro } from '../sala/ui';
 import { useToast } from '../Toast';
 
 interface Voce {
@@ -94,7 +95,7 @@ export default function RegistroSection() {
               {v.dettaglio && <span className="block text-[15px] text-gray-300 break-words">{v.dettaglio}</span>}
               <span className="block text-sm text-gray-400">{v.operatore}</span>
             </span>
-            {v.importo !== null && <span className="shrink-0 text-gray-200 tabular-nums">€{Number(v.importo).toFixed(2)}</span>}
+            {v.importo !== null && <span className="shrink-0 text-gray-200 tabular-nums">{euro(Number(v.importo))}</span>}
           </li>
         ))}
       </ul>

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Minus, Plus } from 'lucide-react';
 import { btnTesta } from './stile';
 
 export function Testata({ titolo, sotto, onIndietro, children }: {
@@ -17,7 +17,7 @@ export function Testata({ titolo, sotto, onIndietro, children }: {
   );
 }
 
-export interface Scheda<T extends string> { id: T; nome: string; icona: ReactNode; numero?: number; tono?: string }
+export interface Scheda<T extends string> { id: T; nome: string; icona?: ReactNode; numero?: number; tono?: string }
 
 export function Schede<T extends string>({ voci, attiva, onScegli }: {
   voci: Scheda<T>[]; attiva: T; onScegli: (id: T) => void;
@@ -31,7 +31,7 @@ export function Schede<T extends string>({ voci, attiva, onScegli }: {
           aria-pressed={attiva === v.id}
           className={`flex-1 min-w-fit h-12 px-3 rounded-2xl text-[15px] font-semibold whitespace-nowrap flex items-center justify-center gap-2 transition-colors ${attiva === v.id ? 'bg-white text-black' : 'text-gray-300'}`}
         >
-          <span className="hidden sm:inline">{v.icona}</span>{v.nome}
+          {v.icona && <span className="hidden sm:inline">{v.icona}</span>}{v.nome}
           {!!v.numero && <span className={`min-w-6 h-6 px-1.5 rounded-full text-sm font-bold flex items-center justify-center ${v.tono ?? 'bg-rose-500 text-white'}`}>{v.numero}</span>}
         </button>
       ))}
@@ -58,6 +58,17 @@ export function Vuoto({ icona, titolo, testo, children }: { icona: ReactNode; ti
       <p className="mt-3 text-lg font-bold text-white">{titolo}</p>
       {testo && <p className="mt-1 text-[15px] max-w-md">{testo}</p>}
       {children}
+    </div>
+  );
+}
+
+/** Meno, numero, più: persone e coperti. */
+export function Contatore({ valore, nome, onCambia }: { valore: number; nome: string; onCambia: (n: number) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2 min-h-[52px] p-1 bg-charcoal border border-surface-light rounded-2xl">
+      <button type="button" onClick={() => onCambia(Math.max(1, valore - 1))} aria-label={`Meno ${nome}`} className={btnTesta}><Minus size={20} /></button>
+      <span className="text-2xl font-bold text-white tabular-nums">{valore}</span>
+      <button type="button" onClick={() => onCambia(valore + 1)} aria-label={`Più ${nome}`} className={btnTesta}><Plus size={20} /></button>
     </div>
   );
 }

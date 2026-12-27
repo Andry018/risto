@@ -2,17 +2,19 @@ import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
 import Dialog from '../Dialog';
 
-/** Foglio che sale dal basso: titolo, contenuto che scorre e pulsanti sempre visibili. `centrato`: sul tablet sta al centro. */
-export default function Foglio({ titolo, sotto, onChiudi, children, piede, centrato }: {
-  titolo: string; sotto?: string; onChiudi: () => void; children: ReactNode; piede?: ReactNode; centrato?: boolean;
+/** Foglio che sale dal basso: titolo, contenuto che scorre e pulsanti sempre visibili. `centrato`: sul tablet sta al centro (`largo`: e occupa più schermo).
+ *  `fermo`: toccando fuori non si chiude, per non perdere quello che si sta scrivendo. */
+export default function Foglio({ titolo, sotto, onChiudi, children, piede, centrato, largo, fermo }: {
+  titolo: string; sotto?: string; onChiudi: () => void; children: ReactNode; piede?: ReactNode; centrato?: boolean; largo?: boolean; fermo?: boolean;
 }) {
   return (
     <Dialog
       open
       onClose={onChiudi}
       label={titolo}
+      closeOnOverlay={!fermo}
       overlayClassName={`z-[120] items-end justify-center p-0 bg-black/70 animate-in fade-in duration-150 ${centrato ? 'sm:items-center sm:p-6' : ''}`}
-      panelClassName={`w-full max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden bg-surface rounded-t-[26px] text-white animate-in slide-in-from-bottom-4 duration-200 ${centrato ? 'sm:max-w-lg sm:rounded-[26px]' : ''}`}
+      panelClassName={`w-full max-w-2xl max-h-[92dvh] flex flex-col overflow-hidden bg-surface rounded-t-[26px] text-white animate-in slide-in-from-bottom-4 duration-200 ${centrato ? `${largo ? 'sm:max-w-3xl' : 'sm:max-w-lg'} sm:rounded-[26px]` : ''}`}
     >
       <div className="shrink-0 px-4 pt-4 pb-3 flex items-center gap-3">
         <div className="flex-1 min-w-0">

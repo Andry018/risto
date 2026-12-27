@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { Tavolo } from '../types/entities';
 import { SALE, salaDi } from '../lib/salas';
+import { STATO_TAVOLO, nomeCorto } from '../lib/tableStatus';
+import { scelta } from './gestione/stile';
 
 /**
  * Mappa dei tavoli in piccolo (stesse posizioni x/y della mappa vera), per scegliere un tavolo con un tocco.
@@ -28,9 +30,8 @@ export default function MiniTableMap({ tables, selectedId, onSelect, notes }: {
               key={s}
               type="button"
               onClick={() => setSala(s)}
-              className={`px-4 py-2 rounded-xl text-sm font-bold whitespace-nowrap transition ${
-                s.toUpperCase() === sala.toUpperCase() ? 'bg-gold text-black' : 'bg-charcoal border border-surface-light text-gray-400'
-              }`}
+              aria-pressed={s.toUpperCase() === sala.toUpperCase()}
+              className={scelta(s.toUpperCase() === sala.toUpperCase())}
             >
               {s}
             </button>
@@ -50,14 +51,14 @@ export default function MiniTableMap({ tables, selectedId, onSelect, notes }: {
               key={t.id}
               type="button"
               onClick={() => onSelect(t)}
-              aria-label={`Tavolo ${t.nome}${nota ? `, ${nota}` : ''}`}
+              aria-label={`${t.nome}${nota ? `, ${nota}` : ''}`}
               aria-pressed={isSel}
               className={`absolute flex flex-col items-center justify-center border-2 transition active:scale-95 overflow-hidden px-0.5
                 ${t.shape === 'ROUND' ? 'rounded-full' : 'rounded-xl'}
                 ${isSel ? 'bg-gold border-gold text-black ring-4 ring-gold/30 z-10'
-                  : t.status === 'OCCUPATO' ? 'bg-red-500/20 border-red-500 text-red-300'
-                  : t.status === 'PRENOTATO' || nota ? 'bg-amber-500/20 border-amber-500 text-amber-300'
-                  : 'bg-surface border-gray-600 text-white'}`}
+                  : t.status === 'OCCUPATO' ? `${STATO_TAVOLO.occupato.box} text-white`
+                  : t.status === 'PRENOTATO' || nota ? `${STATO_TAVOLO.prenotato.box} text-white`
+                  : `${STATO_TAVOLO.libero.box} text-white`}`}
               style={{
                 left: `${Math.min(t.x, 100 - (t.shape === 'RECTANGLE' ? 16 : 8))}%`,
                 top: `${Math.min(t.y, 100 - 14)}%`,
@@ -67,8 +68,8 @@ export default function MiniTableMap({ tables, selectedId, onSelect, notes }: {
                 minHeight: 44,
               }}
             >
-              <span className="text-sm font-black leading-none truncate max-w-full">{t.nome}</span>
-              {nota && <span className="text-[9px] font-bold leading-tight truncate max-w-full mt-0.5">{nota}</span>}
+              <span className="text-base font-bold leading-none truncate max-w-full">{nomeCorto(t.nome)}</span>
+              {nota && <span className="text-[12px] font-medium leading-tight truncate max-w-full mt-0.5">{nota}</span>}
             </button>
           );
         })}
@@ -77,10 +78,10 @@ export default function MiniTableMap({ tables, selectedId, onSelect, notes }: {
         )}
       </div>
 
-      <div className="flex flex-wrap gap-4 text-[11px] font-bold text-gray-400">
-        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-surface border-2 border-gray-600" /> Libero</span>
-        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-amber-500/20 border-2 border-amber-500" /> Prenotato</span>
-        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-red-500/20 border-2 border-red-500" /> Occupato ora</span>
+      <div className="flex flex-wrap gap-4 text-sm font-medium text-gray-300">
+        <span className="flex items-center gap-1.5"><span className={`w-3 h-3 rounded-full ${STATO_TAVOLO.libero.pieno}`} /> Libero</span>
+        <span className="flex items-center gap-1.5"><span className={`w-3 h-3 rounded-full ${STATO_TAVOLO.prenotato.pieno}`} /> Prenotato</span>
+        <span className="flex items-center gap-1.5"><span className={`w-3 h-3 rounded-full ${STATO_TAVOLO.occupato.pieno}`} /> Occupato ora</span>
       </div>
     </div>
   );

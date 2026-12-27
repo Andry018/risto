@@ -1,25 +1,12 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, Minus, Pencil, Plus, Search, Send, X } from 'lucide-react';
 import type { CustomizedItem, Ingredient, Portata, Product, Tavolo } from '../../types/entities';
+import { raggruppaMenu } from '../../lib/categorieMenu';
 import { calculateItemPrice } from '../../lib/priceUtils';
 import type { PendingSummary } from '../../lib/orderPending';
 import { btnOro, euro } from '../sala/ui';
 import { coloreCategoria, USCITE } from './stile';
 import { dettagliPiatto } from './dettagli';
-
-/** Ordine delle categorie nel menu: le pizze per prime. Più categorie del database stanno sotto lo stesso nome. */
-const CATEGORIE: { nome: string; di: string[] }[] = [
-  { nome: 'Pizze', di: ['Pizze', 'Pizze Rosse', 'Pizze Bianche', 'Pizze Speciali'] },
-  { nome: 'Antipasti', di: ['Antipasto', 'Antipasti'] },
-  { nome: 'Primi', di: ['Primo', 'Primi'] },
-  { nome: 'Secondi', di: ['Secondo', 'Secondi'] },
-  { nome: 'Contorni', di: ['Contorni'] },
-  { nome: 'Fritti', di: ['Fritti'] },
-  { nome: 'Bevande', di: ['Bevande'] },
-  { nome: 'Dolci', di: ['Dolce', 'Dolci'] },
-  { nome: 'Caffè e Liquori', di: ['Caffè e Liquori'] },
-];
-const nomeCategoria = (c: string) => CATEGORIE.find(d => d.di.includes(c))?.nome ?? c;
 
 const semplice = (i: CustomizedItem) => i.addedIngredients.length === 0 && i.removedIngredients.length === 0 && !i.notes;
 
@@ -47,15 +34,7 @@ export default function MenuTelefono({ tavolo, products, ingredients, cart, pend
     return products.filter(p => p.disponibile && p.categoria !== 'EXTRA' && !(p.ingredienti || []).some(n => finiti.has(n.toLowerCase())));
   }, [products, ingredients]);
 
-  const gruppi = useMemo(() => {
-    const per = new Map<string, Product[]>();
-    for (const p of disponibili) {
-      const nome = nomeCategoria(p.categoria);
-      per.set(nome, [...(per.get(nome) || []), p]);
-    }
-    const posto = (n: string) => { const i = CATEGORIE.findIndex(c => c.nome === n); return i !== -1 ? i : n === 'Servizio' ? 99 : 50; };
-    return [...per.entries()].map(([nome, piatti]) => ({ nome, piatti })).sort((a, b) => posto(a.nome) - posto(b.nome) || a.nome.localeCompare(b.nome));
-  }, [disponibili]);
+  const gruppi = useMemo(() => raggruppaMenu(disponibili), [disponibili]);
 
   const testo = (cerca ?? '').trim().toLowerCase();
   // Se la categoria scelta sparisce (piatti esauriti) si torna a tutto il menu

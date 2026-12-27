@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getCurrentUser, getDefaultRouteForRole } from '../lib/staffAuth';
 import { supabase, IS_DEMO_MODE } from '../lib/supabase';
 import type { Product, Ingredient, CustomizedItem } from '../types/entities';
@@ -10,21 +10,22 @@ import { printKitchenViaAgent, printErrorMessage, isPrintQueued } from '../lib/l
 import { getPrintAgentUrl, getPrinterIp, getPrinterPort } from '../lib/printConfig';
 import { useToast } from './Toast';
 import { newUniqueId } from '../lib/id';
-import { 
-  Plus, 
-  Search, 
-  Save, 
-  Clock, 
-  User, 
-  Trash2, 
-  X, 
-  Edit3,
-  LayoutDashboard,
-  Utensils,
-  ShoppingCart,
-  Eye,
-} from 'lucide-react';
+import { ChevronLeft, Minus, Pencil, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
+import { raggruppaMenu } from '../lib/categorieMenu';
+import { carrelloPerOrdine, piattoDisponibile } from '../lib/comandaCassa';
+import { coloreCategoria } from './cameriere/stile';
+import { dettagliPiatto } from './cameriere/dettagli';
+import { Campo, Testata, Vuoto } from './gestione/Pezzi';
+import { btnElimina, btnTesta, campo } from './gestione/stile';
+import { btnOro, euro } from './sala/ui';
 import ProductCustomizationModal from './ProductCustomizationModal';
+
+/** Orari rapidi: tra 15/20/30/45 minuti, arrotondati ai 5 minuti. */
+const orariRapidi = () => [15, 20, 30, 45].map(min => {
+  const d = new Date(Date.now() + min * 60000);
+  d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0);
+  return { min, time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` };
+});
 
 export default function TakeawayTabletView() {
   const navigate = useNavigate();
@@ -46,12 +47,12 @@ export default function TakeawayTabletView() {
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  /** Sul telefono menu e ordine sono due schermate */
+  const [vedeOrdine, setVedeOrdine] = useState(false);
 
-  
   // Modals state
   const [editingItem, setEditingItem] = useState<CustomizedItem | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
   async function fetchData() {
     if (IS_DEMO_MODE) {
@@ -76,12 +77,7 @@ export default function TakeawayTabletView() {
     return () => { sb.removeChannel(productsSub); };
   }, []);
 
-  /** Orari rapidi: tra 15/20/30/45 minuti, arrotondati ai 5 minuti. */
-  const quickTimes = [15, 20, 30, 45].map(min => {
-    const d = new Date(Date.now() + min * 60000);
-    d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0);
-    return { min, time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` };
-  });
+  const quickTimes = orariRapidi();
 
   const addToCartDirectly = (product: Product) => {
     setCart(prev => {
@@ -150,6 +146,10 @@ export default function TakeawayTabletView() {
     setCart(prev => prev.filter(i => i.uniqueId !== uniqueId));
   };
 
+  const cambiaQuantita = (uniqueId: string, delta: number) => {
+    setCart(prev => prev.map(i => (i.uniqueId === uniqueId ? { ...i, quantity: Math.max(1, i.quantity + delta) } : i)));
+  };
+
   const total = roundCents(cart.reduce((sum, item) => sum + calculateItemPrice(item, ingredients), 0));
   const submitOrder = async () => {
     if (!customerName.trim() || cart.length === 0 || !pickupTime) {
@@ -176,23 +176,7 @@ export default function TakeawayTabletView() {
         totale: total,
         status: 'IN_ATTESA',
         tipo: 'asporto',
-        carrello: cart.map(i => {
-          const extras = i.addedIngredients.reduce((s, a) => s + a.prezzo, 0);
-          const removals = i.removedIngredients.reduce((s, rName) => {
-            const ing = ingredients.find(ig => ig.nome.toLowerCase() === rName.toLowerCase());
-            return s + (ing?.prezzo_rimozione || 0);
-          }, 0);
-          return {
-            nome: i.nome,
-            quantity: i.quantity,
-            prezzo_unitario: Math.max(0, i.prezzo + extras - removals),
-            modifiche: {
-              aggiunte: i.addedIngredients.map(a => a.nome),
-              rimozioni: i.removedIngredients,
-              note: i.notes
-            }
-          };
-        }),
+        carrello: carrelloPerOrdine(cart, ingredients),
       });
     } catch {
       addToast({ type: 'error', title: 'Errore', message: 'Ordine non salvato. Riprova.' });
@@ -221,240 +205,112 @@ export default function TakeawayTabletView() {
     setCart([]);
     setCustomerName('');
     setPickupTime('');
+    setVedeOrdine(false);
   };
 
   // Coperto/servizio ed extra non servono all'asporto
-  const takeawayProducts = products.filter(p => p.categoria !== 'Servizio' && p.categoria !== 'EXTRA');
-  const categories = Array.from(new Set(takeawayProducts.map(p => p.categoria)));
-  const filteredProducts = takeawayProducts.filter(p => 
-    (!activeCategory || p.categoria === activeCategory) &&
-    (!searchQuery || p.nome.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
-
-  const renderProductCard = (p: Product) => (
-    <div
-      key={p.id}
-      className={`bg-surface border rounded-[32px] flex flex-col justify-between text-left transition-all group relative overflow-hidden h-40 ${p.disponibile ? 'border-surface-light' : 'opacity-40 grayscale pointer-events-none'}`}
-    >
-      <div 
-        onClick={() => addToCartDirectly(p)}
-        className="absolute inset-0 z-0 p-6 flex flex-col justify-between active:scale-[0.98] transition-transform cursor-pointer"
-      >
-        <div>
-          <h3 className="font-black text-xl text-white leading-tight mb-2 group-hover:text-gold transition-colors">{p.nome}</h3>
-          <span className="text-[12px] font-black text-gray-500 uppercase tracking-widest px-2 py-0.5 bg-charcoal rounded-full border border-surface-light">{p.categoria}</span>
-        </div>
-        <div className="flex justify-between items-end">
-          <span className="text-2xl font-black text-white italic">€{p.prezzo.toFixed(2)}</span>
-          <div className="flex items-center gap-2">
-            <button 
-              onClick={(e) => { e.stopPropagation(); openCustomization(p); }}
-              className="p-3 bg-charcoal rounded-2xl text-gold border border-surface-light hover:bg-surface-light-hover transition-all active:scale-95"
-            >
-              <Edit3 size={20} />
-            </button>
-            <div className="p-3 bg-charcoal rounded-2xl text-gold border border-surface-light group-hover:bg-gold group-hover:text-black transition-all">
-              <Plus size={20} />
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  const gruppi = raggruppaMenu(products.filter(p => p.categoria !== 'Servizio' && p.categoria !== 'EXTRA'));
+  const cerca = searchQuery.trim().toLowerCase();
+  const visibili = gruppi
+    .filter(g => cerca || !activeCategory || g.nome === activeCategory)
+    .map(g => ({ ...g, piatti: cerca ? g.piatti.filter(p => p.nome.toLowerCase().includes(cerca)) : g.piatti }))
+    .filter(g => g.piatti.length > 0)
+    // Le bevande si dividono per sottocategoria
+    .flatMap(g => (g.nome !== 'Bevande' ? [g] : [...new Set(g.piatti.map(p => p.sottocategoria || 'Altre bevande'))].map(s => ({ nome: s, piatti: g.piatti.filter(p => (p.sottocategoria || 'Altre bevande') === s) }))));
+  const pezzi = cart.reduce((s, i) => s + i.quantity, 0);
+  const manca = cart.length === 0 ? 'Scegli i piatti' : !customerName.trim() ? 'Scrivi il nome' : !pickupTime ? "Scegli l'orario" : null;
 
   return (
-    <div className="h-screen bg-charcoal flex overflow-hidden font-sans">
-      
-      {/* Left: Menu (70%) */}
-      <main className="flex-1 flex flex-col min-w-0 p-8 border-r border-surface-light">
-        <header className="mb-10 flex justify-between items-center">
-          <div className="flex items-center gap-6">
-            <Link to="/" className="p-3 bg-surface border border-surface-light rounded-2xl text-gray-500 hover:text-white transition-all shadow-xl active:scale-90">
-              <LayoutDashboard size={24} />
-            </Link>
-            <div>
-               <h1 className="text-4xl font-black text-white tracking-tight uppercase italic">Nuovo <span className="text-gold">Asporto</span></h1>
-               <p className="text-xs font-black text-gray-500 tracking-widest uppercase mt-1">Tablet Mode • Terminal 01</p>
-            </div>
+    <div className="h-dvh bg-charcoal text-white flex overflow-hidden">
+      <main className={`flex-1 min-w-0 flex-col gap-3 p-3 sm:p-4 pb-0 sm:pb-0 lg:flex ${vedeOrdine ? 'hidden' : 'flex'}`}>
+        <Testata titolo="Nuovo asporto" onIndietro={() => navigate(returnTo ?? '/')}>
+          <div className="relative w-36 sm:w-64">
+            <Search size={19} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+            <input type="text" placeholder="Cerca" aria-label="Cerca un piatto" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="w-full h-12 pl-11 pr-11 rounded-2xl bg-surface border border-surface-light text-base text-white placeholder:text-gray-400 outline-none focus:border-gold" />
+            {searchQuery && <button onClick={() => setSearchQuery('')} aria-label="Cancella ricerca" className="absolute right-0 top-0 w-11 h-12 flex items-center justify-center text-gray-300"><X size={18} /></button>}
           </div>
-
-          <div className="relative w-80">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" size={18} />
-            <input 
-              type="text" 
-              placeholder="Cerca pizza o bevanda..."
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              className="w-full bg-surface border border-surface-light rounded-2xl py-3 pl-12 pr-4 text-white font-bold outline-none focus:border-gold transition-all"
-            />
-          </div>
-        </header>
-
-        {/* Categories */}
-        <div className="flex gap-2 overflow-x-auto pb-4 hide-scrollbar mb-6">
-          <button 
-            onClick={() => setActiveCategory(null)}
-            className={`px-6 py-2.5 rounded-xl font-black text-xs tracking-widest transition-all border ${!activeCategory ? 'bg-gold border-gold text-black' : 'bg-surface border-surface-light text-gray-500 hover:text-white'}`}
-          >
-            TUTTI
-          </button>
-          {categories.map(cat => (
-            <button 
-              key={cat}
-              onClick={() => setActiveCategory(cat)}
-              className={`px-6 py-2.5 rounded-xl font-black text-xs tracking-widest transition-all border whitespace-nowrap ${activeCategory === cat ? 'bg-gold border-gold text-black' : 'bg-surface border-surface-light text-gray-500'}`}
-            >
-              {cat.toUpperCase()}
-            </button>
+        </Testata>
+        <div role="group" aria-label="Categoria" className="shrink-0 flex gap-2 overflow-x-auto hide-scrollbar">
+          {[null, ...gruppi.map(g => g.nome)].map(c => {
+            const stile = coloreCategoria(c ?? '');
+            const attiva = activeCategory === c;
+            return <button key={c ?? 'tutto'} onClick={() => { setActiveCategory(c); setSearchQuery(''); }} aria-pressed={attiva} className={`shrink-0 h-12 px-4 rounded-2xl text-[15px] font-semibold active:scale-95 ${attiva ? stile.on : stile.off}`}>{c ?? 'Tutto'}</button>;
+          })}
+        </div>
+        <div key={activeCategory ?? 'tutto'} className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pb-4 flex flex-col gap-4">
+          {visibili.length === 0 && <Vuoto icona={<Search size={36} />} titolo="Nessun piatto trovato" />}
+          {visibili.map(g => (
+            <section key={g.nome}>
+              {visibili.length > 1 && <h2 className="mb-2 text-[17px] font-bold text-gray-300">{g.nome}</h2>}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                {g.piatti.map(p => {
+                  const c = piattoDisponibile(p, ingredients);
+                  const n = cart.filter(i => i.id === p.id).reduce((s, i) => s + i.quantity, 0);
+                  return (
+                    <div key={p.id} className={`min-h-[72px] rounded-[20px] flex items-center gap-1 pr-2.5 ${n ? 'bg-[#33280F]' : 'bg-surface'} ${c ? '' : 'opacity-50'}`}>
+                      <button onClick={() => addToCartDirectly(p)} disabled={!c} aria-label={`Aggiungi ${p.nome}`} className="flex-1 min-w-0 self-stretch py-2.5 pl-4 flex flex-col justify-center text-left active:opacity-60">
+                        <span className="text-[17px] font-semibold leading-tight break-words">{p.nome}</span>
+                        <span className="text-[15px] font-bold text-gold tabular-nums">{c ? euro(p.prezzo) : 'Finito'}</span>
+                      </button>
+                      {n > 0 && <span className="min-w-8 text-center text-2xl font-bold text-amber-400 tabular-nums">{n}</span>}
+                      <button onClick={() => openCustomization(p)} disabled={!c} aria-label={`Personalizza ${p.nome}`} className={btnTesta}><Pencil size={19} /></button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
           ))}
         </div>
-
-        {/* Product Grid */}
-        <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar pb-12">
-          {(() => {
-            const showSub = activeCategory === 'Bevande' || (!activeCategory && filteredProducts.some(p => p.categoria === 'Bevande'));
-            if (showSub) {
-              const bevande = filteredProducts.filter(p => p.categoria === 'Bevande');
-              const other = filteredProducts.filter(p => p.categoria !== 'Bevande');
-              const subcats = [...new Set(bevande.map(p => p.sottocategoria || 'Altro'))];
-              return (
-                <>
-                  <div className="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3 mb-4">
-                    {other.map(product => renderProductCard(product))}
-                  </div>
-                  {subcats.map(sub => (
-                    <div key={sub}>
-                      <div className="text-[12px] font-black text-gold uppercase tracking-widest py-2 px-1 mt-6 mb-3">{sub}</div>
-                      <div className="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
-                        {bevande.filter(p => (p.sottocategoria || 'Altro') === sub).map(product => renderProductCard(product))}
-                      </div>
-                    </div>
-                  ))}
-                </>
-              );
-            }
-            return (
-              <div className="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
-                {filteredProducts.map(product => renderProductCard(product))}
-              </div>
-            );
-          })()}
-        </div>
+        <button onClick={() => setVedeOrdine(true)} className={`${btnOro} lg:hidden shrink-0 mb-3 h-16 px-5 flex items-center justify-between text-lg`}>
+          <span>Ordine, {pezzi} {pezzi === 1 ? 'pezzo' : 'pezzi'}</span><span className="tabular-nums">{euro(total)}</span>
+        </button>
       </main>
 
-      {/* Right: Checkout Sidebar (30%) */}
-      <aside className="w-[420px] shrink-0 bg-surface flex flex-col shadow-2xl relative">
-        <header className="p-8 border-b border-surface-light bg-surface-light/20">
-          <h2 className="text-xl font-black italic uppercase tracking-tighter text-white mb-6 flex items-center gap-3">
-             <Utensils size={24} className="text-gold" /> Ordine Attuale
-          </h2>
-          
-          <div className="space-y-6">
-            <div className="relative">
-              <User className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" size={18} />
-              <input 
-                type="text" 
-                placeholder="Nome cliente"
-                value={customerName}
-                onChange={e => setCustomerName(e.target.value)}
-                className="w-full bg-charcoal border border-surface-light rounded-2xl py-4 pl-12 text-gold font-black placeholder:text-gray-400 placeholder:font-bold outline-none focus:border-gold/40"
-              />
-            </div>
-            
-            {/* Orario di ritiro: scorciatoie o ora scritta a mano */}
-            <div>
-              <div className="flex items-center gap-2 mb-2 px-1 text-xs font-bold text-gray-400">
-                <Clock size={14} /> Orario di ritiro
-              </div>
-              <div className="flex gap-2">
-                {quickTimes.map(q => (
-                  <button
-                    key={q.min}
-                    type="button"
-                    onClick={() => setPickupTime(q.time)}
-                    className={`flex-1 py-2.5 rounded-xl border font-bold text-sm transition-all active:scale-95 ${
-                      pickupTime === q.time ? 'bg-gold border-gold text-black' : 'bg-charcoal border-surface-light text-gray-300'
-                    }`}
-                  >
-                    <span className="block text-base font-black tabular-nums">{q.time}</span>
-                    <span className="block text-[12px] opacity-70">+{q.min} min</span>
-                  </button>
-                ))}
-              </div>
-              <input
-                type="time"
-                value={pickupTime}
-                onChange={e => setPickupTime(e.target.value)}
-                aria-label="Orario di ritiro"
-                className="mt-2 w-full bg-charcoal border border-surface-light rounded-xl py-3 px-4 text-white text-lg font-black tabular-nums outline-none focus:border-gold"
-              />
-            </div>
+      <aside className={`w-full lg:w-[400px] shrink-0 bg-surface flex-col lg:flex ${vedeOrdine ? 'flex' : 'hidden'}`}>
+        <div className="shrink-0 p-4 flex flex-col gap-3 border-b border-surface-light">
+          <div className="flex items-end gap-2.5 lg:block">
+            <button onClick={() => setVedeOrdine(false)} aria-label="Torna al menu" className={`${btnTesta} lg:hidden mb-0.5`}><ChevronLeft size={22} /></button>
+            <div className="flex-1"><Campo nome="Nome"><input type="text" placeholder="Nome cliente" value={customerName} onChange={e => setCustomerName(e.target.value)} className={campo} /></Campo></div>
           </div>
-        </header>
-
-        {/* Cart Items */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
-          {cart.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-gray-600 opacity-50">
-              <ShoppingCart size={48} className="mb-4" />
-              <p className="font-black uppercase text-[12px] tracking-widest">Scegli qualcosa dal menu</p>
+          <Campo nome="Ritiro" gruppo>
+            <div className="grid grid-cols-4 gap-2">
+              {quickTimes.map(q => (
+                <button key={q.min} type="button" onClick={() => setPickupTime(q.time)} aria-pressed={pickupTime === q.time} className={`h-14 rounded-2xl text-lg font-bold leading-tight tabular-nums active:scale-95 ${pickupTime === q.time ? 'bg-white text-black' : 'bg-surface-light text-white'}`}>
+                  {q.time}<span className={`block text-[13px] font-medium ${pickupTime === q.time ? 'text-gray-700' : 'text-gray-300'}`}>+{q.min} min</span>
+                </button>
+              ))}
             </div>
-          ) : (
-            cart.map(item => (
-              <div key={item.uniqueId} className="bg-charcoal/50 border border-surface-light rounded-[28px] p-5 relative group border-l-4 border-l-gold">
-                <div className="flex justify-between items-start mb-3">
-                  <div>
-                    <h3 className="font-black text-lg text-white leading-none">{item.nome}</h3>
-                    <div className="mt-2 space-y-1">
-                      {item.addedIngredients.map(a => <span key={a.nome} className="inline-block text-[12px] font-bold text-emerald-400 mr-2 bg-emerald-500/10 px-2 py-0.5 rounded">+{a.nome}</span>)}
-                      {item.removedIngredients.map(r => <span key={r} className="inline-block text-[12px] font-bold text-red-400 mr-2 bg-red-500/10 px-2 py-0.5 rounded">NO {r}</span>)}
-                      {item.notes && <p className="text-[12px] text-amber-500 italic mt-1 font-bold">* {item.notes}</p>}
-                    </div>
-                  </div>
-                  <button onClick={() => removeFromCart(item.uniqueId)} className="p-2 text-gray-600 hover:text-red-500 transition-colors">
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-                <div className="flex justify-between items-center pt-3 border-t border-surface-light">
-                  <div className="flex items-center gap-3">
-                     <button onClick={() => editCartItem(item)} className="text-[12px] font-black uppercase text-gray-500 hover:text-white flex items-center gap-1">
-                        <Edit3 size={12} /> MODIFICA
-                     </button>
-                  </div>
-                  <div className="flex items-center gap-2">
-                     <span className="text-gray-500 font-bold text-xs">x{item.quantity}</span>
-                     <span className="text-white font-black">€{calculateItemPrice(item, ingredients).toFixed(2)}</span>
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
+            <input type="time" value={pickupTime} onChange={e => setPickupTime(e.target.value)} aria-label="Orario di ritiro" className={`${campo} mt-2 tabular-nums`} />
+          </Campo>
         </div>
 
-        {/* Total & Submit */}
-        <div className="p-8 border-t border-surface-light bg-surface-light/10">
-          <div className="flex justify-between items-end mb-6">
-            <span className="text-[12px] font-black text-gray-500 uppercase tracking-widest">Totale</span>
-            <span className="text-5xl font-black text-white italic tracking-tighter">€<span className="text-gold">{total.toFixed(2)}</span></span>
-          </div>
+        <ul className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-4 divide-y divide-surface-light">
+          {cart.length === 0 && <li><Vuoto icona={<ShoppingBag size={36} />} titolo="Ordine vuoto" testo="Tocca i piatti per aggiungerli." /></li>}
+          {cart.map(item => {
+            const dettagli = dettagliPiatto(item);
+            return (
+              <li key={item.uniqueId} className="py-3">
+                <button onClick={() => editCartItem(item)} aria-label={`Modifica ${item.nome}`} className="w-full flex items-start gap-3 text-left active:opacity-60">
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-[17px] font-semibold leading-tight break-words">{item.nome}</span>
+                    {dettagli && <span className="block text-[15px] font-medium text-amber-300 break-words">{dettagli}</span>}
+                  </span>
+                  <span className="shrink-0 text-[17px] font-bold tabular-nums">{euro(calculateItemPrice(item, ingredients))}</span>
+                </button>
+                <div className="mt-2 flex items-center gap-2">
+                  <button onClick={() => cambiaQuantita(item.uniqueId, -1)} disabled={item.quantity === 1} aria-label={`Togli un ${item.nome}`} className={btnTesta}><Minus size={19} /></button>
+                  <span className="min-w-9 text-center text-xl font-bold tabular-nums">{item.quantity}</span>
+                  <button onClick={() => cambiaQuantita(item.uniqueId, 1)} aria-label={`Aggiungi un ${item.nome}`} className={btnTesta}><Plus size={19} /></button>
+                  <button onClick={() => removeFromCart(item.uniqueId)} aria-label={`Elimina ${item.nome}`} className={`${btnElimina} ml-auto`}><Trash2 size={19} /></button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
 
-          <div className="flex gap-4">
-             <button 
-              onClick={() => setIsPreviewOpen(true)}
-              disabled={cart.length === 0}
-              className="p-5 bg-charcoal hover:bg-surface-light border border-surface-light rounded-3xl text-gray-400 hover:text-white transition-all disabled:opacity-30"
-              title="Vedi Anteprima Comanda"
-             >
-                <Eye size={24} />
-             </button>
-             <button 
-              onClick={submitOrder}
-              disabled={cart.length === 0 || !pickupTime}
-              className="flex-1 bg-gold hover:bg-gold-hover text-black py-6 rounded-3xl font-black text-xl uppercase tracking-tighter shadow-2xl shadow-gold/20 flex items-center justify-center gap-3 transition-all active:scale-95 disabled:grayscale disabled:opacity-50"
-             >
-              {saving ? 'SALVATAGGIO…' : <>SALVA E STAMPA <Save size={24} /></>}
-             </button>
-          </div>
+        <div className="shrink-0 p-4 border-t border-surface-light">
+          <p className="mb-3 flex items-baseline justify-between"><span className="text-[17px] font-medium text-gray-300">Totale</span><span className="text-4xl font-bold tabular-nums">{euro(total)}</span></p>
+          <button onClick={() => void submitOrder()} disabled={!!manca || saving} className={`${btnOro} w-full h-16 text-xl`}>{saving ? 'Salvo…' : manca ?? 'Salva e stampa'}</button>
         </div>
       </aside>
 
@@ -466,55 +322,6 @@ export default function TakeawayTabletView() {
         onClose={() => setIsModalOpen(false)}
         onSave={saveCustomization}
       />
-
-      {/* Print Preview Modal - Kitchen Style */}
-      {isPreviewOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-black/90 backdrop-blur-md animate-in fade-in duration-300">
-           <div className="bg-white text-black w-full max-w-sm rounded-sm p-10 font-mono shadow-[0_0_50px_rgba(255,255,255,0.1)] relative">
-              <button 
-                onClick={() => setIsPreviewOpen(false)}
-                className="absolute -top-12 right-0 text-white flex items-center gap-2 uppercase font-black text-xs tracking-widest"
-              >
-                Chiudi <X size={18} />
-              </button>
-
-              <div className="mb-6 bg-black text-white p-6 rounded-sm text-center">
-                 <p className="text-xs font-bold uppercase tracking-[0.3em] opacity-70 mb-2">ORDINE PER</p>
-                 <p className="text-3xl font-black uppercase tracking-tighter">{customerName || 'N/A'}</p>
-              </div>
-
-              <div className="flex justify-between items-center mb-8 px-2 border-b-2 border-black pb-4">
-                 <div>
-                    <p className="text-[12px] font-bold text-gray-500 uppercase">ORARIO RITIRO</p>
-                    <p className="text-2xl font-black">{pickupTime}</p>
-                 </div>
-                 <div className="text-right">
-                    <p className="text-[12px] font-bold text-gray-500 uppercase">TOT. PIATTI</p>
-                    <p className="text-2xl font-black">{cart.length}</p>
-                 </div>
-              </div>
-
-              <div className="space-y-6 mb-10">
-                 {cart.map((item, idx) => (
-                    <div key={idx} className="border-b-2 border-dashed border-gray-200 pb-4">
-                       <div className="flex justify-between font-black text-lg leading-tight uppercase">
-                          <span>{item.quantity}x {item.nome}</span>
-                       </div>
-                       <ul className="text-xs font-black ml-4 mt-2 space-y-1">
-                          {item.removedIngredients.map(r => <li key={r} className="text-gray-400 line-through">- NO {r.toUpperCase()}</li>)}
-                          {item.addedIngredients.map(a => <li key={a.nome} className="text-black bg-gray-100 px-1 inline-block">+ {a.nome.toUpperCase()}</li>)}
-                          {item.notes && <li className="text-black underline decoration-2 mt-1 decoration-gold/50 flex items-start gap-2 pt-1 border-t border-gray-100 uppercase font-black break-words"><span>NOTE:</span> {item.notes.toUpperCase()}</li>}
-                       </ul>
-                    </div>
-                 ))}
-              </div>
-
-              <div className="pt-4 border-t-2 border-dashed border-black text-center opacity-40">
-                 <p className="text-[12px] font-bold uppercase tracking-[0.3em]">{new Date().toLocaleString('it-IT')}</p>
-              </div>
-           </div>
-        </div>
-      )}
     </div>
   );
 }

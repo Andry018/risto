@@ -30,7 +30,7 @@ export function usePrenotazioni({ tables, fetchReservationsForDate, fetchTables 
     setModulo({
       prenotazione,
       iniziale: prenotazione
-        ? { nome: prenotazione.nome, data: prenotazione.data, ora: (prenotazione.ora || '').slice(0, 5), persone: prenotazione.persone, note: prenotazione.note || '', tavolo_id: prenotazione.tavolo_id || undefined }
+        ? { nome: prenotazione.nome, telefono: prenotazione.telefono, data: prenotazione.data, ora: (prenotazione.ora || '').slice(0, 5), persone: prenotazione.persone, note: prenotazione.note || '', tavolo_id: prenotazione.tavolo_id || undefined }
         : { nome: '', data: toLocalISODate(), ora: '20:00', persone: 2, note: '', tavolo_id: table?.id },
     });
   }

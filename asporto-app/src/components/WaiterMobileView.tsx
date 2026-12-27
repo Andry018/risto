@@ -11,7 +11,7 @@ import AltroTelefono from './cameriere/AltroTelefono';
 import ArriviTelefono from './cameriere/ArriviTelefono';
 import BarraTelefono, { type SezioneTelefono } from './cameriere/BarraTelefono';
 import ContoTelefono from './cameriere/ContoTelefono';
-import FinestraPrenotazione from './cameriere/FinestraPrenotazione';
+import FinestraPrenotazione from './prenotazioni/FinestraPrenotazione';
 import FinestraTurno from './cameriere/FinestraTurno';
 import { AzioniTavolo, FoglioAllergie, FoglioCoperti, FoglioSposta, type AzioneTavolo } from './cameriere/FogliTavolo';
 import MenuTelefono from './cameriere/MenuTelefono';
@@ -240,7 +240,7 @@ export default function WaiterMobileView() {
 
       {modulo && (
         <FinestraPrenotazione
-          prenotazione={modulo.prenotazione} iniziale={modulo.iniziale} tavoli={tables}
+          prenotazione={modulo.prenotazione} iniziale={modulo.iniziale} tavoli={tables} delGiorno={reservations} giorno={toLocalISODate()}
           onSalva={dati => void handleSaveReservation(dati)} onElimina={() => void handleDeleteReservation()} onChiudi={chiudiModulo}
         />
       )}
