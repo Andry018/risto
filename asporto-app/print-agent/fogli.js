@@ -115,10 +115,10 @@ function piattoComanda(item) {
   const m = modifiche(item);
   return [
     ...testo([nomePiatto(item), ...m.varianti].join(' '), { g: 'q', segno: `${item.quantity}x ` }),
-    ...(m.importanti.length ? testo(`${m.importanti.map(a => a.nome).join(' / ')} !!`, { g: 'l', b: true, segno: '!! ' }) : []),
-    ...testo(m.extra.map(a => a.nome).join(', '), { g: 'l', segno: '+ ' }),
-    ...testo(m.tolti.join(', '), { g: 'l', segno: '- ' }),
-    ...testo(m.nota, { g: 'l', segno: 'NOTE: ' }),
+    ...(m.importanti.length ? testo(`${m.importanti.map(a => a.nome).join(' / ')} !!`, { g: 'q', b: true, segno: '!! ' }) : []),
+    ...testo(m.extra.map(a => a.nome).join(', '), { g: 'q', segno: '+ ' }),
+    ...testo(m.tolti.join(', '), { g: 'q', segno: '- ' }),
+    ...testo(m.nota, { g: 'q', segno: 'NOTE: ' }),
   ];
 }
 
