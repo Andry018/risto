@@ -23,6 +23,7 @@ const CHANGELOG: ChangeEntry[] = [
     details: [
       'Telefono: "Nuovo asporto" si trova in Arrivi e in Altro. Esce in cucina con nome e ora di ritiro',
       'Con 0 coperti il conto non ha la riga del coperto. Si può cambiare anche dopo, da "Cambia coperti"',
+      '"Metti sul conto senza stampare": aggiunge i piatti al conto del tavolo senza mandare il foglio in cucina (telefono e cassa)',
       'Comande: aggiunte, tolti e note escono grandi come il nome del piatto',
     ],
   },

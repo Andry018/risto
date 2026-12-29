@@ -171,7 +171,7 @@ export default function WaiterMobileView() {
           onUscita={setCurrentPortata} onIndietro={() => setActiveTab('RIEPILOGO')}
           onAggiungi={addToCart} onTogliUno={removeOneOfProduct} onPersonalizza={openCustomization} onModifica={editCartItem}
           onTogliNuovi={i => togli(i, pending.newQtyById.get(i.uniqueId) || i.quantity)}
-          onPanino={() => setPaninoModalOpen(true)} onFuoriMenu={() => setCustomItemModalOpen(true)} onInvia={() => void saveOrder()}
+          onPanino={() => setPaninoModalOpen(true)} onFuoriMenu={() => setCustomItemModalOpen(true)} onInvia={() => void saveOrder()} onSenzaStampa={() => void saveOrder('senzaStampa')}
         />
       ) : (
         <ContoTelefono
@@ -184,7 +184,7 @@ export default function WaiterMobileView() {
           onIndietro={leaveTable} onAllergie={() => setFoglio({ tipo: 'allergie', id: selectedTable.id })} onPiatto={editCartItem}
           onCoperti={() => setFoglio({ tipo: 'coperti', id: selectedTable.id })} onPreConto={() => void handlePreConto(selectedTable)}
           onAzioni={() => setFoglio({ tipo: 'azioni', id: selectedTable.id })}
-          onAggiungi={() => { setCurrentPortata('1'); setActiveTab('MENU'); }} onInvia={() => void saveOrder()}
+          onAggiungi={() => { setCurrentPortata('1'); setActiveTab('MENU'); }} onInvia={() => void saveOrder()} onSenzaStampa={() => void saveOrder('senzaStampa')}
         />
       )}
 

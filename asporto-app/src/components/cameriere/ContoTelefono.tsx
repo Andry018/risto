@@ -7,12 +7,12 @@ import { btn, btnOro, euro } from '../sala/ui';
 import { btnIcona, USCITE } from './stile';
 import { dettagliPiatto } from './dettagli';
 
-export default function ContoTelefono({ tavolo, sotto, cart, ingredients, pending, totale, note, busy, stampa, onIndietro, onAllergie, onPiatto, onCoperti, onPreConto, onAzioni, onAggiungi, onInvia, stato }: {
+export default function ContoTelefono({ tavolo, sotto, cart, ingredients, pending, totale, note, busy, stampa, onIndietro, onAllergie, onPiatto, onCoperti, onPreConto, onAzioni, onAggiungi, onInvia, onSenzaStampa, stato }: {
   tavolo: Tavolo; sotto: string; cart: CustomizedItem[]; ingredients: Ingredient[]; pending: PendingSummary; totale: number;
   /** sconto e parti già pagate in cassa */
   note: string[]; busy: boolean; stampa: boolean; stato: ReactNode;
   onIndietro: () => void; onAllergie: () => void; onPiatto: (i: CustomizedItem) => void; onCoperti: () => void;
-  onPreConto: () => void; onAzioni: () => void; onAggiungi: () => void; onInvia: () => void;
+  onPreConto: () => void; onAzioni: () => void; onAggiungi: () => void; onInvia: () => void; onSenzaStampa: () => void;
 }) {
   const gruppi = [...USCITE.map(u => ({ nome: `${u.value}ª uscita`, stile: u.off, righe: cart.filter(i => i.portata === u.value) })),
     { nome: 'Coperti e altro', stile: 'bg-surface-light text-gray-200', righe: cart.filter(i => !USCITE.some(u => u.value === i.portata)) }].filter(g => g.righe.length > 0);
@@ -55,6 +55,7 @@ export default function ContoTelefono({ tavolo, sotto, cart, ingredients, pendin
           <button onClick={onPreConto} disabled={cart.length === 0 || stampa} className={`${btn} h-[52px] text-[17px] flex items-center justify-center gap-2`}><Receipt size={20} />{stampa ? 'Stampo…' : 'Pre-conto'}</button>
           <button onClick={onAzioni} className={`${btn} h-[52px] text-[17px] flex items-center justify-center gap-1.5`}><MoreVertical size={20} />Azioni tavolo</button>
         </div>
+        {pending.count > 0 && <button onClick={onSenzaStampa} disabled={busy} className={`${btn} h-[52px] text-[17px]`}>Metti sul conto senza stampare</button>}
         {pending.dirty ? (
           <div className="flex gap-2.5">
             <button onClick={onAggiungi} aria-label="Aggiungi piatti" className={`${btn} w-16 h-16 shrink-0 flex items-center justify-center`}><Plus size={26} strokeWidth={2.6} /></button>

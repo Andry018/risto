@@ -11,6 +11,7 @@ import { stampaComanda } from '../../lib/stampaComanda';
 import type { CustomizedItem, Tavolo } from '../../types/entities';
 import { useConfirm } from '../ConfirmModal';
 import { useToast } from '../Toast';
+import type { ModoSalva } from './useAzioniTavolo';
 import type { ContoCameriere } from './useContoTelefono';
 import type { SalaCameriere } from './useSalaTelefono';
 
@@ -18,7 +19,7 @@ import type { SalaCameriere } from './useSalaTelefono';
 interface DaStampare { nome: string; coperti: number; allergie: string; cart: CustomizedItem[]; pieno: number; totale: number; sconto: Sconto; pagato: number }
 
 /** Ristampa della comanda e pre-conto, dal tavolo aperto o dalla sala. */
-export function useStampaTelefono({ products, ingredients }: SalaCameriere, conto: ContoCameriere, saveOrder: (skipPrint: boolean) => Promise<void>) {
+export function useStampaTelefono({ products, ingredients }: SalaCameriere, conto: ContoCameriere, saveOrder: (modo: ModoSalva) => Promise<void>) {
   const { cart, selectedTable, sconto, pagato, fullTotal, total } = conto;
   const toast = useToast();
   const { confirm } = useConfirm();
@@ -49,7 +50,7 @@ export function useStampaTelefono({ products, ingredients }: SalaCameriere, cont
         message: 'Cucina e sala inviate alla stampante LAN.',
         duration: 2500,
       });
-      if (aperto) await saveOrder(true);
+      if (aperto) await saveOrder('giaStampata');
     } catch (error) {
       console.error('Print failed:', error);
       toast.addToast({
@@ -59,7 +60,7 @@ export function useStampaTelefono({ products, ingredients }: SalaCameriere, cont
         duration: isPrintQueued(error) ? 10000 : 4500,
       });
       // In attesa = uscirà comunque: l'ordine va salvato come se fosse stampato
-      if (aperto && isPrintQueued(error)) await saveOrder(true);
+      if (aperto && isPrintQueued(error)) await saveOrder('giaStampata');
     } finally {
       setPrintBusy(null);
     }

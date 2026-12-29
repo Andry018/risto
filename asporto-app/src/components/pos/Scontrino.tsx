@@ -38,14 +38,14 @@ function RigaScontrino({ item, nuovi, prezzo, onModifica, onTogliUno, onAggiungi
 /** Colonna di destra: righe del conto, totale, ristampe e pulsanti per inviare, sospendere e chiudere. */
 export default function Scontrino({
   cart, ingredients, pending, total, discountedTotal, sconto, giaPagato, daIncassare, tableAllergie, isTable, contoAperto, orderSuccess, finishingOrder, printBusy,
-  onRiepilogo, onSvuota, onModifica, onTogliUno, onAggiungi, onElimina, onSconto, onRistampa, onInvia, onSospendi, onChiudi,
+  onRiepilogo, onSvuota, onModifica, onTogliUno, onAggiungi, onElimina, onSconto, onRistampa, onInvia, onSenzaStampa, onSospendi, onChiudi,
 }: {
   cart: CustomizedItem[]; ingredients: Ingredient[]; pending: PendingSummary; total: number; discountedTotal: number; sconto: Sconto;
   giaPagato: number; daIncassare: number; tableAllergie: string; isTable: boolean; contoAperto: boolean; orderSuccess: boolean; finishingOrder: boolean;
   printBusy: null | 'comanda' | 'ricevuta';
   onRiepilogo: () => void; onSvuota: () => void; onModifica: (i: CustomizedItem) => void; onTogliUno: (uniqueId: string) => void;
   onAggiungi: (i: CustomizedItem) => void; onElimina: (uniqueId: string) => void; onSconto: () => void; onRistampa: (cosa: Ristampa) => void;
-  onInvia: () => void; onSospendi: () => void; onChiudi: () => void;
+  onInvia: () => void; onSenzaStampa: () => void; onSospendi: () => void; onChiudi: () => void;
 }) {
   const vuoto = cart.length === 0;
   return (
@@ -95,6 +95,7 @@ export default function Scontrino({
               <button key={kind} onClick={() => onRistampa(kind)} disabled={vuoto || !!printBusy} className={`${btn} flex-1 h-11 text-[15px]`}>{kind === 'tutto' ? (printBusy === 'comanda' ? '…' : 'Tutto') : kind === 'cucina' ? 'Cucina' : 'Sala'}</button>
             ))}
           </div>
+          {isTable && pending.count > 0 && <button onClick={onSenzaStampa} disabled={finishingOrder} className={`${btn} h-12 px-2 text-base leading-tight`}>Metti sul conto senza stampare</button>}
           <div className="grid grid-cols-2 gap-2">
             {isTable && (
               <button onClick={onInvia} disabled={(vuoto && !contoAperto) || finishingOrder || !pending.dirty} className={`h-14 px-2 rounded-2xl text-base font-bold leading-tight flex items-center justify-center gap-2 active:scale-[0.97] disabled:opacity-60 ${pending.dirty ? 'bg-[#43330D] text-[#FCD34D]' : 'bg-surface-light text-gray-300'}`}>

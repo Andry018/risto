@@ -4,7 +4,7 @@ import type { CustomizedItem, Ingredient, Portata, Product, Tavolo } from '../..
 import { raggruppaMenu } from '../../lib/categorieMenu';
 import { calculateItemPrice } from '../../lib/priceUtils';
 import type { PendingSummary } from '../../lib/orderPending';
-import { btnOro, euro } from '../sala/ui';
+import { btn, btnOro, euro } from '../sala/ui';
 import { coloreCategoria, USCITE } from './stile';
 import { dettagliPiatto } from './dettagli';
 
@@ -19,11 +19,11 @@ function RigaModificata({ testo, onApri, onTogli }: { testo: string; onApri: () 
   );
 }
 
-export default function MenuTelefono({ tavolo, products, ingredients, cart, pending, uscita, busy, onUscita, onIndietro, onAggiungi, onTogliUno, onPersonalizza, onModifica, onTogliNuovi, onPanino, onFuoriMenu, onInvia }: {
+export default function MenuTelefono({ tavolo, products, ingredients, cart, pending, uscita, busy, onUscita, onIndietro, onAggiungi, onTogliUno, onPersonalizza, onModifica, onTogliNuovi, onPanino, onFuoriMenu, onInvia, onSenzaStampa }: {
   tavolo: Tavolo; products: Product[]; ingredients: Ingredient[]; cart: CustomizedItem[]; pending: PendingSummary; uscita: Portata; busy: boolean;
   onUscita: (p: Portata) => void; onIndietro: () => void; onAggiungi: (p: Product) => void; onTogliUno: (p: Product) => void;
   onPersonalizza: (p: Product) => void; onModifica: (i: CustomizedItem) => void; onTogliNuovi: (i: CustomizedItem) => void;
-  onPanino: () => void; onFuoriMenu: () => void; onInvia: () => void;
+  onPanino: () => void; onFuoriMenu: () => void; onInvia: () => void; onSenzaStampa: () => void;
 }) {
   const [scelta, setScelta] = useState<string | null>(null);
   /** null = ricerca chiusa */
@@ -108,6 +108,7 @@ export default function MenuTelefono({ tavolo, products, ingredients, cart, pend
         {speciali.map(i => <div key={i.uniqueId} className="shrink-0 rounded-2xl overflow-hidden"><RigaModificata testo={`${n(i)} ${i.nome}, ${euro(calculateItemPrice(i, ingredients) / i.quantity * n(i))}`} onApri={() => onModifica(i)} onTogli={() => onTogliNuovi(i)} /></div>)}
       </main>
       <div className="shrink-0 px-3 pt-2 pb-[max(0.8rem,env(safe-area-inset-bottom))] flex flex-col gap-2 bg-surface border-t border-surface-light">
+        {pending.count > 0 && <button onClick={onSenzaStampa} disabled={busy} className={`${btn} h-12 text-[17px]`}>Metti sul conto senza stampare</button>}
         <div className="flex gap-2">
           <button onClick={() => setCerca('')} aria-label="Apri ricerca" className="w-14 h-14 shrink-0 rounded-2xl bg-surface-light border border-white/10 flex items-center justify-center active:scale-90"><Search size={23} /></button>
           <button onClick={onInvia} disabled={busy || !pending.dirty} className={`${btnOro} flex-1 h-14 px-4 text-xl flex items-center justify-between gap-2 disabled:bg-surface-light disabled:text-gray-300 disabled:opacity-100`}>

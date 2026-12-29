@@ -26,6 +26,7 @@ interface Props {
   onDiscount: () => void;
   onPrintReceipt: () => void;
   onSend: () => void;
+  onSendNoPrint: () => void;
   onSplit: () => void;
   onHold: () => void;
   onFreeTable: () => void;
@@ -39,7 +40,7 @@ interface Props {
 export default function BillReviewPanel({
   cart, ingredients, tableName, covers, allergie, giaPagato = 0, total, discountedTotal, scontoTipo, scontoValore, pending,
   isTable, busy, printBusy,
-  onClose, onDiscount, onPrintReceipt, onSend, onSplit, onHold, onFreeTable, onCheckout,
+  onClose, onDiscount, onPrintReceipt, onSend, onSendNoPrint, onSplit, onHold, onFreeTable, onCheckout,
 }: Props) {
   const toPay = Math.max(0, (scontoTipo ? discountedTotal : total) - giaPagato);
   const pieces = cart.filter(i => i.categoria !== 'Servizio').reduce((s, i) => s + i.quantity, 0);
@@ -118,6 +119,7 @@ export default function BillReviewPanel({
               {pending.count > 0 ? <><ChefHat size={21} /> Invia {pending.count} {pending.count === 1 ? 'nuovo' : 'nuovi'}</> : 'Salva modifiche'}
             </button>
           )}
+          {isTable && pending.count > 0 && <button onClick={onSendNoPrint} disabled={busy} className={`${btn} shrink-0 h-14 px-2`}>Metti sul conto senza stampare</button>}
           <div className="shrink-0 grid grid-cols-2 gap-2.5">
             <button onClick={onClose} className={`${btn} h-16 px-2 leading-tight`}>Aggiungi o modifica</button>
             {isTable && <button onClick={onSplit} disabled={cart.length === 0 || busy} className={`${btn} h-16 px-2`}>Dividi conto</button>}

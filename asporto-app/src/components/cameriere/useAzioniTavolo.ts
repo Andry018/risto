@@ -22,6 +22,8 @@ import { useToast } from '../Toast';
 import type { ContoCameriere } from './useContoTelefono';
 import type { SalaCameriere } from './useSalaTelefono';
 
+export type ModoSalva = 'stampa' | 'giaStampata' | 'senzaStampa';
+
 /** Tutto quello che il telefono scrive sui tavoli: apri, invia, coperti, allergie, dividi, sposta, chiudi e libera. */
 export function useAzioniTavolo(sala: SalaCameriere, conto: ContoCameriere, chiudiFoglio: () => void) {
   const { tables, products, ingredients, conti, tableApertura, setTables, setConti, setTableApertura, fetchTables, fetchReservationsForDate } = sala;
@@ -275,8 +277,12 @@ export function useAzioniTavolo(sala: SalaCameriere, conto: ContoCameriere, chiu
     }
   };
 
-  /** Salva la comanda e manda in stampa le novità. `skipPrint`: è già stata stampata, si salva soltanto. */
-  const saveOrder = async (skipPrint = false) => {
+  /**
+   * Salva la comanda e manda in stampa le novità. `giaStampata`: esce già da un'altra parte, si salva soltanto.
+   * `senzaStampa`: i piatti vanno sul conto e risultano inviati, ma la cucina non riceve il foglio.
+   */
+  const saveOrder = async (modo: ModoSalva = 'stampa') => {
+    const skipPrint = modo !== 'stampa';
     // Carrello vuoto: si salva solo se toglie i piatti da un conto che c'è già (tavolo senza coperti)
     if (!selectedTable || (cart.length === 0 && !activeOrderId) || orderActionBusy) return;
 
@@ -340,7 +346,8 @@ export function useAzioniTavolo(sala: SalaCameriere, conto: ContoCameriere, chiu
       setActiveTab('RIEPILOGO');
       setConti(prev => ({ ...prev, [selectedTable.nome]: { piatti: cart.filter(i => i.nome !== COPERTO).reduce((s, i) => s + i.quantity, 0), totale: total, pagato } }));
       if (!skipPrint) toast.addToast({ type: 'success', title: printItems.length ? 'Comanda inviata' : 'Conto aggiornato', message: selectedTable.nome, duration: 2000 });
-      rearScreen.pulse('saved');
+      if (modo === 'senzaStampa') toast.addToast({ type: 'success', title: 'Sul conto, non stampati', message: `${selectedTable.nome}: la cucina non ha ricevuto niente.`, duration: 4000 });
+      else rearScreen.pulse('saved');
     } catch {
       localUpdateOrdiniRef.current = false;
       localUpdateTavoliRef.current = false;

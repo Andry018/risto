@@ -94,15 +94,15 @@ export function useAzioniConto(conto: Conto, { tableId, tableName, daSala, ingre
     }
   };
 
-  /** Salva il conto del tavolo e manda in stampa solo i piatti nuovi. */
-  const inviaComanda = async () => {
+  /** Salva il conto del tavolo e manda in stampa solo i piatti nuovi. Con `stampa` false vanno sul conto e basta. */
+  const inviaComanda = async (stampa = true) => {
     // Carrello vuoto: si salva solo se toglie i piatti da un conto che c'è già (tavolo senza coperti)
     if ((cart.length === 0 && !activeOrderId) || !tableId) return;
 
     const isUpdate = !!activeOrderId;
     const soloDifferenza = localStorage.getItem('risto_print_delta_qty') === 'true';
     // Si calcolano prima di salvare: dopo, le quantità già inviate sono quelle nuove
-    const daStampare = righeAggiunte(cart, isUpdate ? savedItemQtysRef.current : new Map(), soloDifferenza);
+    const daStampare = !stampa ? [] : righeAggiunte(cart, isUpdate ? savedItemQtysRef.current : new Map(), soloDifferenza);
 
     localUpdateRef.current = true;
     try {
@@ -131,6 +131,8 @@ export function useAzioniConto(conto: Conto, { tableId, tableName, daSala, ingre
         const { failed, reason } = await stampaComanda(daStampare, isUpdate ? `${tableName || 'Tavolo'} (AGGIUNTA)` : tableName || 'Tavolo', tableAllergie);
         if (failed.length > 0) toast.addToast(comandaNotPrintedToast(failed, reason, 'Conto salvato'));
       }
+
+      if (!stampa) toast.addToast({ type: 'success', title: 'Sul conto, non stampati', message: `${tableName || 'Tavolo'}: la cucina non ha ricevuto niente.`, duration: 4000 });
 
       if (daSala) { onTornaInSala(); return; }
       setOrderSuccess(true);

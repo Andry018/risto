@@ -131,6 +131,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
           onDiscount={() => setDiscountModalOpen(true)}
           onPrintReceipt={() => void stampa.stampaRicevuta()}
           onSend={() => void azioni.inviaComanda()}
+          onSendNoPrint={() => void azioni.inviaComanda(false)}
           onSplit={apriDivisione}
           onHold={() => void azioni.sospendi()}
           onFreeTable={() => void azioni.liberaTavolo(() => { setShowBillReview(false); pagamenti.azzeraDivisione(); })}
@@ -196,6 +197,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
           onSconto={() => setDiscountModalOpen(true)}
           onRistampa={cosa => void stampa.ristampa(cosa)}
           onInvia={() => void azioni.inviaComanda()}
+          onSenzaStampa={() => void azioni.inviaComanda(false)}
           onSospendi={() => void azioni.sospendi()}
           onChiudi={() => pagamenti.setSceltaAperta(true)}
         />
