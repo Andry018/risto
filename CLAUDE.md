@@ -19,7 +19,7 @@ Lingua del progetto: **italiano** (UI, commenti, commit).
   - `src/types/entities.ts` — tipi condivisi
   - `menu-lite.html` — menu per Kindle/e-ink: HTML + **JS ES5**, niente React (vedi commento nel file)
   - `print-agent/` (8787, stampante termica), `ecr-agent/` (8788, POS PAX + cassa fiscale), `wa-agent/` (8789, WhatsApp)
-- `waiter-apk/` — app Android «Cameriere» (Xiaomi 17 Pro Max): WebView di `/waiter` + carrello sullo schermo posteriore (root o Shizuku); il carrello arriva da `lib/schermoDietro.ts`. Keystore e SDK in `/root/android-build/` sul server
+- `waiter-apk/` — app Android «Girasole App» (cameriere) (Xiaomi 17 Pro Max): WebView di `/waiter` + carrello sullo schermo posteriore (root o Shizuku); il carrello arriva da `lib/schermoDietro.ts`. Keystore e SDK in `/root/android-build/` sul server
 - `supabase/migrations/` — schema DB (Supabase self-hosted, Postgres 17)
 - `linux/` — deploy sul server: `nginx.conf`, `autopull.sh`, `firewall.sh`, `backup-db.sh`, unità systemd in `services/`
 - `admin-server/` — pannello sistema (4000), `telegram-bot/`, `rear-bridge/` + `rear-card/` (schermo posteriore)

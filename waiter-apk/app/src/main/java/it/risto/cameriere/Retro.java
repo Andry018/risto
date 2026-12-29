@@ -78,7 +78,7 @@ final class Retro {
             if (!Shizuku.pingBinder()) return conRoot + " (Shizuku non avviato)";
             if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
                 Shizuku.requestPermission(1);
-                return "consenti Cameriere in Shizuku, poi esci e rientra nell'app";
+                return "consenti Girasole App in Shizuku, poi esci e rientra nell'app";
             }
             Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
             m.setAccessible(true);
