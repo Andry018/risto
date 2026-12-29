@@ -41,22 +41,23 @@ export function FoglioCoperti({ tavolo, iniziali, apertura, prenotazione, divisi
   divisione?: { nome: string; onCambia: () => void; inCorso: boolean };
   onConferma: (n: number) => void; onPrenotazione?: () => void; onChiudi: () => void;
 }) {
-  const [n, setN] = useState(Math.max(1, iniziali));
+  const [n, setN] = useState(iniziali);
   return (
     <Foglio
       titolo={tavolo.nome}
       sotto={!apertura ? 'Il coperto sul conto si aggiorna da solo' : prenotazione ? `${prenotazione.nome}, ${prenotazione.persone} persone alle ${prenotazione.ora.slice(0, 5)}` : 'Quanti coperti?'}
       onChiudi={onChiudi}
-      piede={<button onClick={() => onConferma(n)} className={`${btnOro} flex-1 h-16 text-[19px]`}>{apertura ? 'Apri e prendi la comanda' : `Salva ${n} coperti`}</button>}
+      piede={<button onClick={() => onConferma(n)} className={`${btnOro} flex-1 h-16 text-[19px]`}>{apertura ? 'Apri e prendi la comanda' : n === 0 ? 'Salva senza coperti' : `Salva ${n} ${n === 1 ? 'coperto' : 'coperti'}`}</button>}
     >
       <div className="grid grid-cols-4 gap-2.5">
         {VELOCI.map(v => (
           <button key={v} onClick={() => setN(v)} aria-pressed={n === v} className={`h-16 rounded-[18px] text-2xl font-bold active:scale-95 ${n === v ? 'bg-white text-black' : 'bg-surface-light text-white'}`}>{v}</button>
         ))}
+        <button onClick={() => setN(0)} aria-pressed={n === 0} className={`col-span-4 h-14 rounded-[18px] text-[17px] font-bold active:scale-[0.98] ${n === 0 ? 'bg-white text-black' : 'bg-surface-light text-white'}`}>0, senza coperto</button>
       </div>
       <div className="flex items-center gap-3">
         <span className="flex-1 text-[17px] font-semibold">Coperti</span>
-        <button onClick={() => setN(v => Math.max(1, v - 1))} aria-label="Riduci coperti" className="w-14 h-12 rounded-2xl bg-surface-light flex items-center justify-center active:scale-90"><Minus size={22} /></button>
+        <button onClick={() => setN(v => Math.max(0, v - 1))} aria-label="Riduci coperti" className="w-14 h-12 rounded-2xl bg-surface-light flex items-center justify-center active:scale-90"><Minus size={22} /></button>
         <span className="w-10 text-center text-[26px] font-bold text-amber-400 tabular-nums">{n}</span>
         <button onClick={() => setN(v => v + 1)} aria-label="Aumenta coperti" className="w-14 h-12 rounded-2xl bg-gold text-black flex items-center justify-center active:scale-90"><Plus size={22} strokeWidth={2.6} /></button>
       </div>

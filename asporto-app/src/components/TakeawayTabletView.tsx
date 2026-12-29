@@ -8,6 +8,7 @@ import { calculateItemPrice, roundCents } from '../lib/priceUtils';
 import { syncManager } from '../lib/OfflineSync';
 import { printKitchenViaAgent, printErrorMessage, isPrintQueued } from '../lib/lanPrint';
 import { getPrintAgentUrl, getPrinterIp, getPrinterPort } from '../lib/printConfig';
+import { useConfirm } from './ConfirmModal';
 import { useToast } from './Toast';
 import { newUniqueId } from '../lib/id';
 import { ChevronLeft, Minus, Pencil, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
@@ -27,15 +28,17 @@ const orariRapidi = () => [15, 20, 30, 45].map(min => {
   return { min, time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` };
 });
 
-export default function TakeawayTabletView() {
+/** `onChiudi`: aperta dal telefono del cameriere sopra la sala, che resta com'è (bozze comprese). */
+export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { addToast } = useToast();
+  const { confirm } = useConfirm();
   // Arrivo da WhatsApp: nome precompilato e, a ordine salvato, ritorno alla chat
   const returnTo = searchParams.get('returnTo')?.startsWith('/whatsapp') ? searchParams.get('returnTo') : null;
   useEffect(() => {
     const user = getCurrentUser();
-    if (user && user.role !== 'admin') {
+    if (user && user.role === 'kitchen') {
       navigate(getDefaultRouteForRole(user.role), { replace: true });
     }
   }, []);
@@ -202,10 +205,16 @@ export default function TakeawayTabletView() {
       navigate(back.pathname + back.search);
       return;
     }
+    if (onChiudi) { onChiudi(); return; }
     setCart([]);
     setCustomerName('');
     setPickupTime('');
     setVedeOrdine(false);
+  };
+
+  const indietro = async () => {
+    if (cart.length > 0 && !(await confirm({ title: 'Nuovo asporto', message: 'Uscire? L\'ordine non è salvato e va perso.', confirmLabel: 'Esci', cancelLabel: 'Resta', destructive: true }))) return;
+    if (onChiudi) onChiudi(); else navigate(returnTo ?? '/');
   };
 
   // Coperto/servizio ed extra non servono all'asporto
@@ -223,7 +232,7 @@ export default function TakeawayTabletView() {
   return (
     <div className="h-dvh bg-charcoal text-white flex overflow-hidden">
       <main className={`flex-1 min-w-0 flex-col gap-3 p-3 sm:p-4 pb-0 sm:pb-0 lg:flex ${vedeOrdine ? 'hidden' : 'flex'}`}>
-        <Testata titolo="Nuovo asporto" onIndietro={() => navigate(returnTo ?? '/')}>
+        <Testata titolo="Nuovo asporto" onIndietro={() => void indietro()}>
           <div className="relative w-36 sm:w-64">
             <Search size={19} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
             <input type="text" placeholder="Cerca" aria-label="Cerca un piatto" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="w-full h-12 pl-11 pr-11 rounded-2xl bg-surface border border-surface-light text-base text-white placeholder:text-gray-400 outline-none focus:border-gold" />

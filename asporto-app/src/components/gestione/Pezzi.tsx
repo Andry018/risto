@@ -64,10 +64,10 @@ export function Vuoto({ icona, titolo, testo, children }: { icona: ReactNode; ti
 }
 
 /** Meno, numero, più: persone e coperti. */
-export function Contatore({ valore, nome, onCambia }: { valore: number; nome: string; onCambia: (n: number) => void }) {
+export function Contatore({ valore, nome, minimo = 1, onCambia }: { valore: number; nome: string; minimo?: number; onCambia: (n: number) => void }) {
   return (
     <div className="flex items-center justify-between gap-2 min-h-[52px] p-1 bg-charcoal border border-surface-light rounded-2xl">
-      <button type="button" onClick={() => onCambia(Math.max(1, valore - 1))} aria-label={`Meno ${nome}`} className={btnTesta}><Minus size={20} /></button>
+      <button type="button" onClick={() => onCambia(Math.max(minimo, valore - 1))} aria-label={`Meno ${nome}`} className={btnTesta}><Minus size={20} /></button>
       <span className="text-2xl font-bold text-white tabular-nums">{valore}</span>
       <button type="button" onClick={() => onCambia(valore + 1)} aria-label={`Più ${nome}`} className={btnTesta}><Plus size={20} /></button>
     </div>

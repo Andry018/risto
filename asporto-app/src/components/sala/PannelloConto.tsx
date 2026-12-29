@@ -196,7 +196,7 @@ export default function PannelloConto(props: Props) {
             <div className="flex items-center justify-between">
               <span className="text-[17px] font-semibold text-white">Quanti coperti?</span>
               <span className="flex items-center gap-3">
-                <button onClick={() => setCoperti(c => Math.max(1, c - 1))} aria-label="Meno coperti" className={`${btn} w-12 h-12 flex items-center justify-center`}><Minus size={20} /></button>
+                <button onClick={() => setCoperti(c => Math.max(0, c - 1))} aria-label="Meno coperti" className={`${btn} w-12 h-12 flex items-center justify-center`}><Minus size={20} /></button>
                 <span className="w-9 text-center text-3xl font-bold text-white tabular-nums">{coperti}</span>
                 <button onClick={() => setCoperti(c => c + 1)} aria-label="Più coperti" className={`${btn} w-12 h-12 flex items-center justify-center`}><Plus size={20} /></button>
               </span>
@@ -205,6 +205,7 @@ export default function PannelloConto(props: Props) {
               {[1, 2, 3, 4, 5, 6, 7, 8].map(n => (
                 <button key={n} onClick={() => setCoperti(n)} aria-pressed={coperti === n} className={`h-14 rounded-2xl border text-xl font-semibold active:scale-95 ${coperti === n ? 'bg-white border-white text-black' : 'bg-surface-light/60 border-surface-light text-white'}`}>{n}</button>
               ))}
+              <button onClick={() => setCoperti(0)} aria-pressed={coperti === 0} className={`col-span-full h-14 rounded-2xl border text-[17px] font-semibold active:scale-[0.98] ${coperti === 0 ? 'bg-white border-white text-black' : 'bg-surface-light/60 border-surface-light text-white'}`}>0, senza coperto</button>
             </div>
             {divisione && (
               <button onClick={divisione.onCambia} disabled={divisione.inCorso} className={`${btn} shrink-0 h-14 px-4 text-[17px] flex items-center justify-center gap-2.5`}><SquareSplitHorizontal size={20} /> {divisione.nome}</button>

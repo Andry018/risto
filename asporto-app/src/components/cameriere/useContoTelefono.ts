@@ -159,7 +159,7 @@ export function useContoTelefono(sala: SalaCameriere, onApri: (tavolo: Tavolo, c
     if (chiudendoRef.current === t.id) return;
     const restano = nonInviati(cartRef.current, savedItemQtysRef.current);
     if (!restano.some(i => i.categoria !== 'Servizio')) return;
-    setTableDrafts(prev => ({ ...prev, [t.id]: { cart: restano, covers: t.clienti || 2, inviati: new Map() } }));
+    setTableDrafts(prev => ({ ...prev, [t.id]: { cart: restano, covers: t.clienti ?? 2, inviati: new Map() } }));
     toast.addToast({ type: 'warning', title: 'Piatti non inviati', message: `Restano in bozza su ${t.nome}: riaprilo per inviarli.`, duration: 10000 });
   }
 
@@ -167,7 +167,7 @@ export function useContoTelefono(sala: SalaCameriere, onApri: (tavolo: Tavolo, c
   function leaveTable() {
     if (!selectedTable) return;
     if (cart.length > 0 && hasUnsavedChanges()) {
-      saveDraft(selectedTable.id, cart, selectedTable.clienti || 2, savedItemQtysRef.current);
+      saveDraft(selectedTable.id, cart, selectedTable.clienti ?? 2, savedItemQtysRef.current);
     } else {
       clearDraft(selectedTable.id);
     }
@@ -296,7 +296,7 @@ export function useContoTelefono(sala: SalaCameriere, onApri: (tavolo: Tavolo, c
       // così il salvataggio aggiorna l'ordine esistente e stampa solo le novità
       if (table.status !== 'LIBERO') void loadOpenOrderForTable(table, { keepCart: true });
       if (table.status === 'LIBERO') {
-        const covers = draft.covers || table.clienti || 2;
+        const covers = draft.covers;
         const updatedTable = { ...table, status: 'OCCUPATO' as const, clienti: covers };
         setTables(prev => prev.map(t => t.id === table.id ? updatedTable : t));
         setSelectedTable(updatedTable);
@@ -323,7 +323,7 @@ export function useContoTelefono(sala: SalaCameriere, onApri: (tavolo: Tavolo, c
       if (!hadOrder) {
         const copertoProd = products.find(p => p.nome === 'COPERTO') || MOCK_PRODUCTS.find(p => p.nome === 'COPERTO');
         if (copertoProd) {
-          setCart(carrelloCoperti(copertoProd, table.clienti || 2));
+          setCart(carrelloCoperti(copertoProd, table.clienti ?? 2));
         }
         setActiveTab('MENU');
       }

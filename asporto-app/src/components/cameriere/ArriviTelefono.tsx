@@ -1,8 +1,8 @@
-import { Plus } from 'lucide-react';
+import { Plus, ShoppingBag } from 'lucide-react';
 import type { Reservation, Tavolo } from '../../types/entities';
 
-export default function ArriviTelefono({ prenotazioni, tavoli, onNuova, onModifica, onArrivato }: {
-  prenotazioni: Reservation[]; tavoli: Tavolo[]; onNuova: () => void; onModifica: (r: Reservation) => void; onArrivato: (r: Reservation) => void;
+export default function ArriviTelefono({ prenotazioni, tavoli, onAsporto, onNuova, onModifica, onArrivato }: {
+  prenotazioni: Reservation[]; tavoli: Tavolo[]; onAsporto?: () => void; onNuova: () => void; onModifica: (r: Reservation) => void; onArrivato: (r: Reservation) => void;
 }) {
   const attesi = prenotazioni.filter(r => r.status === 'CONFERMATA');
   const persone = attesi.reduce((s, r) => s + (r.persone || 0), 0);
@@ -13,6 +13,7 @@ export default function ArriviTelefono({ prenotazioni, tavoli, onNuova, onModifi
         <button onClick={onNuova} aria-label="Nuova prenotazione" className="h-12 px-4 rounded-2xl bg-gold text-black text-[17px] font-bold flex items-center gap-1.5 active:scale-95"><Plus size={20} strokeWidth={2.8} />Nuova</button>
       </header>
       <main data-scorre className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 flex flex-col gap-2.5">
+        {onAsporto && <button onClick={onAsporto} className="shrink-0 h-14 rounded-2xl bg-[#42260F] text-[#FDBA74] text-[17px] font-bold flex items-center justify-center gap-2.5 active:scale-[0.98]"><ShoppingBag size={21} />Nuovo asporto</button>}
         {prenotazioni.map(r => {
           const arrivato = r.status === 'ARRIVATA';
           const tavolo = tavoli.find(t => t.id === r.tavolo_id);

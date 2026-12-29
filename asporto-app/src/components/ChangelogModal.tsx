@@ -15,6 +15,18 @@ interface ChangeEntry {
 
 const CHANGELOG: ChangeEntry[] = [
   {
+    version: '2.10.0',
+    date: '2026-12-29',
+    type: 'feature',
+    title: 'Asporto dal telefono e tavoli senza coperti',
+    description: 'I camerieri possono prendere un asporto dal telefono, e un tavolo si può aprire con 0 coperti',
+    details: [
+      'Telefono: "Nuovo asporto" si trova in Arrivi e in Altro. Esce in cucina con nome e ora di ritiro',
+      'Con 0 coperti il conto non ha la riga del coperto. Si può cambiare anche dopo, da "Cambia coperti"',
+      'Comande: aggiunte, tolti e note escono grandi come il nome del piatto',
+    ],
+  },
+  {
     version: '2.9.0',
     date: '2026-12-27',
     type: 'improvement',

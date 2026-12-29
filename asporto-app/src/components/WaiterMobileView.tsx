@@ -31,6 +31,7 @@ import PaninoBuilderModal from './PaninoBuilderModal';
 import PrinterStatusBadge from './PrinterStatusBadge';
 import ProductCustomizationModal from './ProductCustomizationModal';
 import SyncStatusIndicator from './SyncStatusIndicator';
+import TakeawayTabletView from './TakeawayTabletView';
 import { euro } from './sala/ui';
 
 type FoglioAperto = { tipo: 'azioni' | 'coperti' | 'allergie' | 'sposta' | 'storico'; id: string } | { tipo: 'apri'; id: string; coperti: number; prenotazione?: Reservation };
@@ -59,6 +60,9 @@ export default function WaiterMobileView() {
   const chiediCoperti = (tavolo: Tavolo, coperti: number, prenotazione?: Reservation) => setFoglio({ tipo: 'apri', id: tavolo.id, coperti, prenotazione });
   const sala = useSalaTelefono();
   const conto = useContoTelefono(sala, chiediCoperti);
+  /** Nuovo asporto: sta sopra la sala senza cambiare pagina, così le bozze dei tavoli non si perdono */
+  const [asporto, setAsporto] = useState(false);
+  const puoAsporto = currentUser?.role !== 'kitchen';
   const { orderActionBusy, transferBusy, saveOrder, saveAllergie, closeTable, freeTable, changeCovers, openTable, dividiTavolo, handleTransferTable } = useAzioniTavolo(sala, conto, () => setFoglio(null));
   const { printBusy, handlePrint, handlePreConto } = useStampaTelefono(sala, conto, saveOrder);
   const { modulo, chiudiModulo, openReservation, handleCheckIn, handleSaveReservation, handleDeleteReservation } = usePrenotazioni(sala, chiediCoperti);
@@ -117,6 +121,8 @@ export default function WaiterMobileView() {
     </div>
   );
 
+  if (asporto) return <TakeawayTabletView onChiudi={() => setAsporto(false)} />;
+
   return (
     <div
       {...gesti}
@@ -133,7 +139,7 @@ export default function WaiterMobileView() {
               onSala={setActiveRoom} onTavolo={t => void selectTable(t)} onAzioni={t => setFoglio({ tipo: 'azioni', id: t.id })} onArrivi={() => setActiveSection('arrivi')}
             />
           ) : activeSection === 'arrivi' ? (
-            <ArriviTelefono prenotazioni={reservations} tavoli={tables} onNuova={() => apriPrenotazione()} onModifica={r => apriPrenotazione(r)} onArrivato={r => void handleCheckIn(r)} />
+            <ArriviTelefono prenotazioni={reservations} tavoli={tables} onAsporto={puoAsporto ? () => setAsporto(true) : undefined} onNuova={() => apriPrenotazione()} onModifica={r => apriPrenotazione(r)} onArrivato={r => void handleCheckIn(r)} />
           ) : (
             <AltroTelefono
               key={turnoTick}
@@ -142,6 +148,7 @@ export default function WaiterMobileView() {
               inCoda={pendingSyncCount}
               onTurno={() => setTurnoModalOpen(true)}
               onConti={() => setBillsDayOpen(true)}
+              onAsporto={puoAsporto ? () => setAsporto(true) : undefined}
               onNovita={() => setShowChangelog(true)}
               onVai={path => navigate(path)}
               onEsci={async () => {
@@ -193,7 +200,7 @@ export default function WaiterMobileView() {
             onChiudi={() => setFoglio(null)}
           />
         ) : foglio.tipo === 'coperti' ? (
-          <FoglioCoperti key={foglio.id} apertura={false} tavolo={tavoloFoglio} iniziali={tavoloFoglio.clienti || 2} onConferma={n => void changeCovers(tavoloFoglio, n)} onChiudi={() => setFoglio(null)} />
+          <FoglioCoperti key={foglio.id} apertura={false} tavolo={tavoloFoglio} iniziali={tavoloFoglio.clienti ?? 2} onConferma={n => void changeCovers(tavoloFoglio, n)} onChiudi={() => setFoglio(null)} />
         ) : foglio.tipo === 'allergie' ? (
           <FoglioAllergie key={foglio.id} tavolo={tavoloFoglio} onSalva={t => saveAllergie(tavoloFoglio, t)} onChiudi={() => setFoglio(null)} />
         ) : foglio.tipo === 'sposta' ? (

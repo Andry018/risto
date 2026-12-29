@@ -37,11 +37,11 @@ function RigaScontrino({ item, nuovi, prezzo, onModifica, onTogliUno, onAggiungi
 
 /** Colonna di destra: righe del conto, totale, ristampe e pulsanti per inviare, sospendere e chiudere. */
 export default function Scontrino({
-  cart, ingredients, pending, total, discountedTotal, sconto, giaPagato, daIncassare, tableAllergie, isTable, orderSuccess, finishingOrder, printBusy,
+  cart, ingredients, pending, total, discountedTotal, sconto, giaPagato, daIncassare, tableAllergie, isTable, contoAperto, orderSuccess, finishingOrder, printBusy,
   onRiepilogo, onSvuota, onModifica, onTogliUno, onAggiungi, onElimina, onSconto, onRistampa, onInvia, onSospendi, onChiudi,
 }: {
   cart: CustomizedItem[]; ingredients: Ingredient[]; pending: PendingSummary; total: number; discountedTotal: number; sconto: Sconto;
-  giaPagato: number; daIncassare: number; tableAllergie: string; isTable: boolean; orderSuccess: boolean; finishingOrder: boolean;
+  giaPagato: number; daIncassare: number; tableAllergie: string; isTable: boolean; contoAperto: boolean; orderSuccess: boolean; finishingOrder: boolean;
   printBusy: null | 'comanda' | 'ricevuta';
   onRiepilogo: () => void; onSvuota: () => void; onModifica: (i: CustomizedItem) => void; onTogliUno: (uniqueId: string) => void;
   onAggiungi: (i: CustomizedItem) => void; onElimina: (uniqueId: string) => void; onSconto: () => void; onRistampa: (cosa: Ristampa) => void;
@@ -97,7 +97,7 @@ export default function Scontrino({
           </div>
           <div className="grid grid-cols-2 gap-2">
             {isTable && (
-              <button onClick={onInvia} disabled={vuoto || finishingOrder || !pending.dirty} className={`h-14 px-2 rounded-2xl text-base font-bold leading-tight flex items-center justify-center gap-2 active:scale-[0.97] disabled:opacity-60 ${pending.dirty ? 'bg-[#43330D] text-[#FCD34D]' : 'bg-surface-light text-gray-300'}`}>
+              <button onClick={onInvia} disabled={(vuoto && !contoAperto) || finishingOrder || !pending.dirty} className={`h-14 px-2 rounded-2xl text-base font-bold leading-tight flex items-center justify-center gap-2 active:scale-[0.97] disabled:opacity-60 ${pending.dirty ? 'bg-[#43330D] text-[#FCD34D]' : 'bg-surface-light text-gray-300'}`}>
                 {pending.count > 0 ? <><ChefHat size={19} /> Invia {pending.count} {pending.count === 1 ? 'nuovo' : 'nuovi'}</> : pending.dirty ? 'Salva modifiche' : 'Tutto inviato'}
               </button>
             )}

@@ -183,6 +183,7 @@ export default function POSView({ tableId: propTableId, tableName: propTableName
           daIncassare={conto.daIncassare}
           tableAllergie={tableAllergie}
           isTable={!!tableId}
+          contoAperto={!!conto.activeOrderId}
           orderSuccess={azioni.orderSuccess}
           finishingOrder={azioni.finishingOrder}
           printBusy={stampa.printBusy}

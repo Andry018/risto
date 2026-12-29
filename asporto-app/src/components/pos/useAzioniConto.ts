@@ -96,7 +96,8 @@ export function useAzioniConto(conto: Conto, { tableId, tableName, daSala, ingre
 
   /** Salva il conto del tavolo e manda in stampa solo i piatti nuovi. */
   const inviaComanda = async () => {
-    if (cart.length === 0 || !tableId) return;
+    // Carrello vuoto: si salva solo se toglie i piatti da un conto che c'è già (tavolo senza coperti)
+    if ((cart.length === 0 && !activeOrderId) || !tableId) return;
 
     const isUpdate = !!activeOrderId;
     const soloDifferenza = localStorage.getItem('risto_print_delta_qty') === 'true';

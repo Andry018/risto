@@ -6,7 +6,7 @@ import { requireManagerPin } from '../../lib/staffAuth';
 import { stampaComanda } from '../../lib/stampaComanda';
 import { comandaNotPrintedToast } from '../../lib/lanPrint';
 import { baseDa } from '../../lib/comanda';
-import { carrelloCoperti, carrelloPerOrdine, righeAggiunte } from '../../lib/comandaCassa';
+import { cambiaCoperti, carrelloCoperti, carrelloPerOrdine, righeAggiunte } from '../../lib/comandaCassa';
 import { conCoperti, COPERTO } from '../../lib/coperti';
 import { getItemKey, qtyByKey } from '../../lib/orderPending';
 import { roundCents } from '../../lib/priceUtils';
@@ -119,6 +119,7 @@ export function useAzioniTavolo(sala: SalaCameriere, conto: ContoCameriere, chiu
   const changeCovers = async (table: Tavolo, coperti: number) => {
     chiudiFoglio();
     if (coperti === table.clienti) return;
+    const copertoProd = products.find(p => p.nome === COPERTO);
     if (!IS_DEMO_MODE && supabase) {
       const { data, error } = await supabase.from('ordini').select('*').eq('nome_cliente', table.nome).eq('status', 'IN_ATTESA')
         .order('created_at', { ascending: false }).limit(1).maybeSingle();
@@ -127,15 +128,19 @@ export function useAzioniTavolo(sala: SalaCameriere, conto: ContoCameriere, chiu
         return;
       }
       if (data) {
-        const prezzo = products.find(p => p.nome === COPERTO)?.prezzo ?? 0;
+        const prezzo = copertoProd?.prezzo ?? 0;
         localUpdateOrdiniRef.current = true;
         const dati = conCoperti(data, coperti, prezzo);
         await syncManager.pushOrder({ id: data.id, ...dati }, { base: baseDa(data) });
         setConti(prev => prev[table.nome] ? { ...prev, [table.nome]: { ...prev[table.nome], totale: dati.totale } } : prev);
         // La riga coperto è già salvata: non deve risultare "da inviare"
         if (selectedTable?.id === table.id) {
-          const riga = cart.find(i => i.nome === COPERTO);
-          if (riga) setSavedQtys(new Map(savedItemQtysRef.current).set(getItemKey(riga), coperti));
+          const riga = [...cart, ...(copertoProd ? carrelloCoperti(copertoProd, 1) : [])].find(i => i.nome === COPERTO);
+          if (riga) {
+            const inviate = new Map(savedItemQtysRef.current);
+            if (coperti > 0) inviate.set(getItemKey(riga), coperti); else inviate.delete(getItemKey(riga));
+            setSavedQtys(inviate);
+          }
           if (baseRef.current) baseRef.current = { ...baseRef.current, carrello: conCoperti(baseRef.current, coperti, prezzo).carrello };
           versioneRef.current++;
         }
@@ -143,7 +148,7 @@ export function useAzioniTavolo(sala: SalaCameriere, conto: ContoCameriere, chiu
       localUpdateTavoliRef.current = true;
       await syncManager.pushTableUpdate(table.id, { clienti: coperti });
     }
-    const aggiorna = (righe: CustomizedItem[]) => righe.map(i => i.nome === COPERTO ? { ...i, quantity: coperti } : i);
+    const aggiorna = (righe: CustomizedItem[]) => cambiaCoperti(righe, coperti, copertoProd);
     setTables(prev => prev.map(t => t.id === table.id ? { ...t, clienti: coperti } : t));
     setTableDrafts(prev => prev[table.id] ? { ...prev, [table.id]: { ...prev[table.id], cart: aggiorna(prev[table.id].cart), covers: coperti } } : prev);
     if (selectedTable?.id === table.id) {
@@ -221,7 +226,7 @@ export function useAzioniTavolo(sala: SalaCameriere, conto: ContoCameriere, chiu
         await syncManager.pushTableUpdate(from.id, { status: 'LIBERO', clienti: 0, note: clearAperturaInNote(from.note) });
         await syncManager.pushTableUpdate(to.id, {
           status: 'OCCUPATO',
-          clienti: from.clienti || 2,
+          clienti: from.clienti ?? 2,
           note: apertura ? setAperturaInNote(to.note, apertura) : to.note,
           ...(from.allergie ? { allergie: from.allergie } : {}),
         });
@@ -230,7 +235,7 @@ export function useAzioniTavolo(sala: SalaCameriere, conto: ContoCameriere, chiu
       const apertura = tableApertura[from.id] || parseAperturaFromNote(from.note);
       setTables(prev => prev.map(t => {
         if (t.id === from.id) return { ...t, status: 'LIBERO' as const, clienti: 0, note: clearAperturaInNote(t.note), allergie: '' };
-        if (t.id === to.id) return { ...t, allergie: from.allergie || '', status: 'OCCUPATO' as const, clienti: from.clienti || 2, note: apertura ? setAperturaInNote(t.note, apertura) : t.note };
+        if (t.id === to.id) return { ...t, allergie: from.allergie || '', status: 'OCCUPATO' as const, clienti: from.clienti ?? 2, note: apertura ? setAperturaInNote(t.note, apertura) : t.note };
         return t;
       }));
       setTableApertura(prev => {
@@ -272,7 +277,8 @@ export function useAzioniTavolo(sala: SalaCameriere, conto: ContoCameriere, chiu
 
   /** Salva la comanda e manda in stampa le novità. `skipPrint`: è già stata stampata, si salva soltanto. */
   const saveOrder = async (skipPrint = false) => {
-    if (!selectedTable || cart.length === 0 || orderActionBusy) return;
+    // Carrello vuoto: si salva solo se toglie i piatti da un conto che c'è già (tavolo senza coperti)
+    if (!selectedTable || (cart.length === 0 && !activeOrderId) || orderActionBusy) return;
 
     if (IS_DEMO_MODE) {
       toast.addToast({ type: 'info', title: 'Demo', message: 'Comanda simulata (Modalità Demo)' });

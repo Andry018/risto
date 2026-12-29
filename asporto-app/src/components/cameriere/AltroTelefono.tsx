@@ -1,17 +1,18 @@
 import type { ReactNode } from 'react';
-import { BarChart3, CalendarClock, ChefHat, Info, LogOut, Package, Receipt, Settings, ShieldCheck } from 'lucide-react';
+import { BarChart3, CalendarClock, ChefHat, Info, LogOut, Package, Receipt, Settings, ShieldCheck, ShoppingBag } from 'lucide-react';
 import type { StaffUser } from '../../lib/staffAuth';
 
 interface Riquadro { nome: string; info: string; icona: ReactNode; stile: string; vai: () => void }
 
-export default function AltroTelefono({ user, turno, inCoda, onTurno, onConti, onNovita, onEsci, onVai }: {
+export default function AltroTelefono({ user, turno, inCoda, onTurno, onConti, onAsporto, onNovita, onEsci, onVai }: {
   user: StaffUser | null; turno: string; inCoda: number;
-  onTurno: () => void; onConti: () => void; onNovita: () => void; onEsci: () => void; onVai: (path: string) => void;
+  onTurno: () => void; onConti: () => void; onAsporto?: () => void; onNovita: () => void; onEsci: () => void; onVai: (path: string) => void;
 }) {
   const admin = !user || user.role === 'admin';
   const cucina = admin || user?.role === 'kitchen';
   const riquadri: Riquadro[] = [
     ...(user ? [{ nome: 'Il mio turno', info: turno, icona: <CalendarClock size={28} />, stile: 'bg-[#123B2E] text-[#6EE7B7]', vai: onTurno }] : []),
+    ...(onAsporto ? [{ nome: 'Nuovo asporto', info: 'Ordine da ritirare', icona: <ShoppingBag size={28} />, stile: 'bg-[#42260F] text-[#FDBA74]', vai: onAsporto }] : []),
     { nome: 'Conti di oggi', info: 'Aperti e chiusi', icona: <Receipt size={28} />, stile: 'bg-[#43330D] text-[#FCD34D]', vai: onConti },
     ...(cucina ? [
       { nome: 'Cucina', info: 'Piatti esauriti', icona: <ChefHat size={28} />, stile: 'bg-[#123449] text-[#7DD3FC]', vai: () => onVai('/kitchen') },

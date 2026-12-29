@@ -54,7 +54,7 @@ Lingua del progetto: **italiano** (UI, commenti, commit).
 - **Realtime**: canali Supabase con cleanup nel `return` dell'`useEffect`. Un evento generato dalla propria scrittura
   torna indietro: i reload da realtime non devono sovrascrivere un carrello con modifiche non salvate
   (`skipIfDirty` / `force=false` + `hasUnsavedChanges()`), altrimenti si perdono righe (es. il COPERTO).
-- Il COPERTO è un prodotto (`nome = 'COPERTO'`, categoria `Servizio`) aggiunto al carrello all'apertura del tavolo;
+- Il COPERTO è un prodotto (`nome = 'COPERTO'`, categoria `Servizio`) aggiunto al carrello all'apertura del tavolo (con 0 coperti la riga non c'è: usare `clienti ?? 2`, mai `|| 2`);
   le righe `Servizio` non vanno in stampa comanda.
 - **Conto diviso**: ogni pagamento si aggiunge a `ordini.pagamenti` (vedi `src/lib/conto.ts`); da incassare è sempre `daPagare(ordine)`, mai
   `totale`. L'ordine diventa COMPLETATO solo a saldo.

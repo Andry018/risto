@@ -1,3 +1,4 @@
+import { COPERTO } from './coperti';
 import type { CustomizedItem, Ingredient, Order, OrderCarrelloItem, Product } from '../types/entities';
 import { newUniqueId } from './id';
 import { addedIngredientsFromStoredOrderLine, calculateRemovalsPrice, findProductForOrderLine } from './orderCarrelloMap';
@@ -36,9 +37,17 @@ export function carrelloDaOrdine(order: Pick<Order, 'carrello'>, products: Produ
   });
 }
 
-/** Il carrello di un tavolo appena aperto: solo i coperti. */
+/** Il carrello di un tavolo appena aperto: solo i coperti. Con 0 persone è vuoto. */
 export function carrelloCoperti(coperto: Product, persone: number): CustomizedItem[] {
+  if (persone <= 0) return [];
   return [{ ...coperto, quantity: persone, addedIngredients: [], removedIngredients: [], notes: '', uniqueId: 'initial-coperto' }];
+}
+
+/** Il carrello con i coperti cambiati: la riga si aggiorna, nasce se mancava, sparisce con 0. */
+export function cambiaCoperti(cart: CustomizedItem[], persone: number, coperto?: Product): CustomizedItem[] {
+  if (persone <= 0) return cart.filter(i => i.nome !== COPERTO);
+  if (cart.some(i => i.nome === COPERTO)) return cart.map(i => (i.nome === COPERTO ? { ...i, quantity: persone } : i));
+  return coperto ? [...carrelloCoperti(coperto, persone), ...cart] : cart;
 }
 
 /** Le righe da stampare, senza coperto e servizio, divise fra cucina e sala. */

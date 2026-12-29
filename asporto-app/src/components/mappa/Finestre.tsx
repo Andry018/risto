@@ -25,7 +25,7 @@ export function ApriTavolo({ tavolo, prenotazione, divisione, onDividi, onApri, 
         <button onClick={() => onApri(coperti, prenotato)} className={`${btnOro} flex-1 h-16 text-lg`}>{prenotato ? 'Arrivati, apri' : 'Apri tavolo'}</button>
       </>}
     >
-      <Campo nome="Coperti" gruppo><Contatore valore={coperti} nome="coperti" onCambia={setCoperti} /></Campo>
+      <Campo nome="Coperti" gruppo><Contatore valore={coperti} nome="coperti" minimo={0} onCambia={setCoperti} /></Campo>
       <button onClick={onPrenotazione} className="shrink-0 h-14 rounded-2xl bg-[#123449] text-[#7DD3FC] text-[17px] font-semibold flex items-center justify-center gap-2.5 active:scale-[0.98]"><BookOpen size={20} /> {prenotazione ? 'Vedi la prenotazione' : 'Prenota questo tavolo'}</button>
       {divisione && <button onClick={onDividi} className={`${btn} shrink-0 h-14 text-[17px] flex items-center justify-center gap-2.5`}><SquareSplitHorizontal size={20} /> {divisione}</button>}
     </Foglio>
