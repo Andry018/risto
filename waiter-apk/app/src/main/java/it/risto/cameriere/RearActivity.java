@@ -30,7 +30,7 @@ public class RearActivity extends Activity {
     private static final int GRIGIO = Color.rgb(0xDC, 0xC3, 0xB4);
     private static final int ROSSO = Color.rgb(0xFF, 0xB4, 0xA8);
     /** Lo sfondo del logo. */
-    private static final int BORDEAUX = Color.rgb(0x65, 0x35, 0x35);
+    private static final int BORDEAUX = Color.rgb(0x66, 0x36, 0x36);
 
     private static WeakReference<RearActivity> aperta = new WeakReference<>(null);
 
