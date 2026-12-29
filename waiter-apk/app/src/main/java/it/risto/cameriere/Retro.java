@@ -89,7 +89,17 @@ final class Retro {
     }
 
     private static String attendi(Process p) throws Exception {
-        if (!p.waitFor(20, TimeUnit.SECONDS)) {
+        // Non waitFor(tempo): il processo di Shizuku risponde "process hasn't exited" invece di aspettare.
+        Thread attesa = new Thread(() -> {
+            try {
+                p.waitFor();
+            } catch (Exception ignorata) {
+                // interrotta: scaduto il tempo
+            }
+        });
+        attesa.start();
+        attesa.join(TimeUnit.SECONDS.toMillis(20));
+        if (attesa.isAlive()) {
             p.destroy();
             return "nessuna risposta (permesso non concesso?)";
         }
