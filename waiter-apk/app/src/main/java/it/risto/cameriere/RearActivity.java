@@ -13,6 +13,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TextClock;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -39,7 +40,7 @@ public class RearActivity extends Activity {
     private LinearLayout lista;
     private ScrollView scorri;
     private LinearLayout pannello;
-    private ImageView logo;
+    private LinearLayout riposo;
     private String ultimo;
 
     private static volatile boolean visibile;
@@ -94,15 +95,27 @@ public class RearActivity extends Activity {
         pannello.addView(testa);
         pannello.addView(scorri, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        // Il logo, al centro della parte non coperta dalle fotocamere.
-        logo = new ImageView(this);
+        // Orologio e logo, al centro della parte non coperta dalle fotocamere.
+        TextClock ora = new TextClock(this);
+        ora.setFormat12Hour("HH:mm");
+        ora.setFormat24Hour("HH:mm");
+        ora.setTextColor(ORO);
+        ora.setTextSize(TypedValue.COMPLEX_UNIT_PX, 110 * scala);
+        ora.setTypeface(Typeface.DEFAULT_BOLD);
+        ora.setGravity(Gravity.CENTER);
+        ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.logo);
+        riposo = new LinearLayout(this);
+        riposo.setOrientation(LinearLayout.VERTICAL);
+        riposo.setPadding(0, px(20), 0, 0);
+        riposo.addView(ora, new LinearLayout.LayoutParams(-1, -2));
+        riposo.addView(logo, new LinearLayout.LayoutParams(-1, 0, 1));
         FrameLayout.LayoutParams posto = new FrameLayout.LayoutParams(-1, -1);
         posto.leftMargin = Math.round(r.width() * 296f / 976f);
 
         FrameLayout radice = new FrameLayout(this);
         radice.setBackgroundColor(BORDEAUX);
-        radice.addView(logo, posto);
+        radice.addView(riposo, posto);
         radice.addView(pannello);
         setContentView(radice);
     }
@@ -146,7 +159,7 @@ public class RearActivity extends Activity {
     }
 
     private void mostraLogo(boolean si) {
-        logo.setVisibility(si ? View.VISIBLE : View.GONE);
+        riposo.setVisibility(si ? View.VISIBLE : View.GONE);
         pannello.setVisibility(si ? View.GONE : View.VISIBLE);
     }
 
