@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'it.risto.cameriere'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'it.risto.cameriere'
+        minSdk 30
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    // Firma sempre uguale, altrimenti Android rifiuta l'aggiornamento. Keystore fuori dal repo.
+    def ksFile = System.getenv('CAMERIERE_KEYSTORE_FILE')
+    def ksPassword = System.getenv('CAMERIERE_KEYSTORE_PASSWORD')
+    signingConfigs {
+        if (ksFile) {
+            shared {
+                storeFile file(ksFile)
+                storePassword ksPassword
+                keyAlias 'girasole-cameriere'
+                keyPassword ksPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ksFile) signingConfig signingConfigs.shared
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
+}

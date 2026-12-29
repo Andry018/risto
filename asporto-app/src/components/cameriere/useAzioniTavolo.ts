@@ -14,6 +14,7 @@ import { scontoToOrder } from '../../lib/sconto';
 import { parseAperturaFromNote, setAperturaInNote, clearAperturaInNote } from '../../lib/tableUtils';
 import { cambiaDivisione } from '../../lib/tavoliDivisi';
 import { useRearScreen } from '../../lib/rearScreen';
+import { useSchermoDietro } from '../../lib/schermoDietro';
 import type { CustomizedItem, Reservation, Tavolo } from '../../types/entities';
 import { useConfirm } from '../ConfirmModal';
 import { euro } from '../sala/ui';
@@ -34,6 +35,10 @@ export function useAzioniTavolo(sala: SalaCameriere, conto: ContoCameriere, chiu
   const [orderActionBusy, setOrderActionBusy] = useState(false);
   const [transferBusy, setTransferBusy] = useState(false);
   const rearScreen = useRearScreen({ table: selectedTable?.nome ?? null, cart, total });
+  useSchermoDietro({
+    tavolo: selectedTable?.nome ?? null, coperti: selectedTable?.clienti || 0, allergie: selectedTable?.allergie || '',
+    cart, total, ingredients, nuovi: pending.newQtyById, daInviare: pending.count,
+  });
 
   /** Salva la nota allergie sul tavolo (DB): la vedono cassa e altri telefoni e resta dopo un ricaricamento. */
   function saveAllergie(table: Tavolo, allergie: string) {

@@ -1,0 +1,168 @@
+package it.risto.cameriere;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Insets;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+
+/** Il telefono del cameriere: la stessa pagina /waiter della web app, più il carrello sul retro. */
+public class MainActivity extends Activity {
+    private static final String HOST = "gestionale.90-minuti.it";
+    private static final String INIZIO = "https://" + HOST + "/waiter";
+
+    /**
+     * Accende nella pagina il canale "schermo posteriore" già esistente e ne intercetta l'invio,
+     * così il retro mostra tavolo e totale anche se il gestionale online non manda il carrello completo.
+     */
+    private static final String AGGANCIO =
+        "(function(){if(location.hostname!=='" + HOST + "')return;"
+        + "try{localStorage.setItem('risto_rear_screen','outerview')}catch(e){}"
+        + "if(window.__retro)return;window.__retro=1;var f=window.fetch;"
+        + "window.fetch=function(u,o){if(String(u).indexOf('127.0.0.1:8790')>-1){"
+        + "if(o&&o.body)RistoNativo.riassunto(String(o.body));"
+        + "return Promise.resolve(new Response('{}',{status:200}))}"
+        + "return f.apply(this,arguments)}})()";
+
+    private static final long CONTROLLO_MS = 6000;
+
+    private WebView web;
+    private final Handler orologio = new Handler(Looper.getMainLooper());
+    /** Se lo sfondo Xiaomi si riprende il retro mentre l'app è aperta, lo rimette il carrello. */
+    private final Runnable controllo = new Runnable() {
+        @Override
+        public void run() {
+            if (!RearActivity.visibile()) Retro.mostra(MainActivity.this);
+            orologio.postDelayed(this, CONTROLLO_MS);
+        }
+    };
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onCreate(Bundle stato) {
+        super.onCreate(stato);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        FrameLayout radice = new FrameLayout(this);
+        radice.setOnApplyWindowInsetsListener((View v, WindowInsets w) -> {
+            Insets i = w.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            v.setPadding(i.left, i.top, i.right, i.bottom);
+            return WindowInsets.CONSUMED;
+        });
+        setContentView(radice);
+        creaPagina(radice);
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void creaPagina(FrameLayout radice) {
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setTextZoom(100);
+        web.addJavascriptInterface(new Ponte(), "RistoNativo");
+        web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView v, String url, Bitmap icona) {
+                v.evaluateJavascript(AGGANCIO, null);
+            }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                v.evaluateJavascript(AGGANCIO, null);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if (HOST.equals(u.getHost())) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Impossibile aprire il collegamento", Toast.LENGTH_SHORT).show();
+                }
+                return true;
+            }
+
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (!r.isForMainFrame()) return;
+                v.loadDataWithBaseURL(null, "<body style='background:#000;color:#fff;font:20px sans-serif;text-align:center;padding-top:40%'>"
+                    + "Gestionale non raggiungibile<br><br><a style='color:#CFA055' href='" + INIZIO + "'>Riprova</a></body>",
+                    "text/html", "utf-8", null);
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                radice.removeView(v);
+                v.destroy();
+                creaPagina(radice);
+                return true;
+            }
+        });
+        radice.addView(web);
+        web.loadUrl(INIZIO);
+    }
+
+    private final class Ponte {
+        private int pezzi;
+
+        @JavascriptInterface
+        public void carrello(String json) {
+            boolean nuovo = !json.equals(Stato.carrello);
+            Stato.carrello = json;
+            Stato.cambiato();
+            if (nuovo) Retro.sveglia(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void riassunto(String json) {
+            boolean nuovo = !json.equals(Stato.riassunto);
+            Stato.riassunto = json;
+            Stato.cambiato();
+            if (nuovo && Stato.carrello == null) Retro.sveglia(MainActivity.this);
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        Retro.daCapo();
+        Retro.mostra(this);
+        orologio.postDelayed(controllo, CONTROLLO_MS);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        orologio.removeCallbacks(controllo);
+        if (!isChangingConfigurations()) Retro.nascondi(this);
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() {
+        if (web.canGoBack()) web.goBack();
+        else moveTaskToBack(true);
+    }
+}
