@@ -9,9 +9,11 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
@@ -39,7 +41,7 @@ public class MainActivity extends Activity {
         + "window.fetch=function(u,o){if(String(u).indexOf('127.0.0.1:8790')>-1){"
         + "if(o&&o.body)RistoNativo.riassunto(String(o.body));"
         + "return Promise.resolve(new Response('{}',{status:200}))}"
-        + "return f.apply(this,arguments)}})()";
+        + "return f.apply(window,arguments)}})()";
 
     private static final long CONTROLLO_MS = 6000;
 
@@ -80,7 +82,22 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setTextZoom(100);
         web.addJavascriptInterface(new Ponte(), "RistoNativo");
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            private long ultimoAvviso;
+
+            /** Gli errori di rete della pagina a schermo: senza PC è l'unico modo di leggerli. */
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage m) {
+                String t = m.message();
+                long ora = System.currentTimeMillis();
+                if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR && ora - ultimoAvviso > 8000
+                        && t.matches("(?is).*(fetch|network|timeout|timed out|websocket|ERR_|CORS).*")) {
+                    ultimoAvviso = ora;
+                    Toast.makeText(MainActivity.this, "Errore di rete: " + t.substring(0, Math.min(t.length(), 200)), Toast.LENGTH_LONG).show();
+                }
+                return false;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageStarted(WebView v, String url, Bitmap icona) {
@@ -108,7 +125,8 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (!r.isForMainFrame()) return;
                 v.loadDataWithBaseURL(null, "<body style='background:#000;color:#fff;font:20px sans-serif;text-align:center;padding-top:40%'>"
-                    + "Gestionale non raggiungibile<br><br><a style='color:#CFA055' href='" + INIZIO + "'>Riprova</a></body>",
+                    + "Gestionale non raggiungibile<br><small>" + TextUtils.htmlEncode(e.getDescription() + " (" + e.getErrorCode() + ")")
+                    + "</small><br><br><a style='color:#CFA055' href='" + INIZIO + "'>Riprova</a></body>",
                     "text/html", "utf-8", null);
             }
 
