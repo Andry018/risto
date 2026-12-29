@@ -9,6 +9,8 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -25,8 +27,10 @@ import java.lang.ref.WeakReference;
 public class RearActivity extends Activity {
     private static final int ORO = Color.rgb(0xCF, 0xA0, 0x55);
     private static final int VERDE = Color.rgb(0x34, 0xD3, 0x99);
-    private static final int GRIGIO = Color.rgb(0x9C, 0xA3, 0xAF);
-    private static final int ROSSO = Color.rgb(0xF8, 0x71, 0x71);
+    private static final int GRIGIO = Color.rgb(0xDC, 0xC3, 0xB4);
+    private static final int ROSSO = Color.rgb(0xFF, 0xB4, 0xA8);
+    /** Lo sfondo del logo. */
+    private static final int BORDEAUX = Color.rgb(0x65, 0x35, 0x35);
 
     private static WeakReference<RearActivity> aperta = new WeakReference<>(null);
 
@@ -34,6 +38,8 @@ public class RearActivity extends Activity {
     private LinearLayout testa;
     private LinearLayout lista;
     private ScrollView scorri;
+    private LinearLayout pannello;
+    private ImageView logo;
     private String ultimo;
 
     private static volatile boolean visibile;
@@ -73,10 +79,9 @@ public class RearActivity extends Activity {
         Rect r = getWindowManager().getCurrentWindowMetrics().getBounds();
         scala = r.height() / 596f;
 
-        LinearLayout radice = new LinearLayout(this);
-        radice.setOrientation(LinearLayout.VERTICAL);
-        radice.setBackgroundColor(Color.BLACK);
-        radice.setPadding(Math.round(r.width() * 312f / 976f), px(28), px(36), px(20));
+        pannello = new LinearLayout(this);
+        pannello.setOrientation(LinearLayout.VERTICAL);
+        pannello.setPadding(Math.round(r.width() * 312f / 976f), px(28), px(36), px(20));
 
         testa = new LinearLayout(this);
         testa.setOrientation(LinearLayout.VERTICAL);
@@ -86,8 +91,19 @@ public class RearActivity extends Activity {
         scorri.setVerticalScrollBarEnabled(false);
         scorri.addView(lista);
 
-        radice.addView(testa);
-        radice.addView(scorri, new LinearLayout.LayoutParams(-1, 0, 1));
+        pannello.addView(testa);
+        pannello.addView(scorri, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        // Il logo, al centro della parte non coperta dalle fotocamere.
+        logo = new ImageView(this);
+        logo.setImageResource(R.drawable.logo);
+        FrameLayout.LayoutParams posto = new FrameLayout.LayoutParams(-1, -1);
+        posto.leftMargin = Math.round(r.width() * 296f / 976f);
+
+        FrameLayout radice = new FrameLayout(this);
+        radice.setBackgroundColor(BORDEAUX);
+        radice.addView(logo, posto);
+        radice.addView(pannello);
         setContentView(radice);
     }
 
@@ -110,30 +126,31 @@ public class RearActivity extends Activity {
 
     private void disegna() {
         String carrello = Stato.carrello;
-        String dati = carrello != null ? carrello : Stato.riassunto;
-        if (dati != null && dati.equals(ultimo)) return;
-        ultimo = dati;
+        String riassunto = Stato.riassunto;
+        String chiave = carrello + "|" + riassunto;
+        if (chiave.equals(ultimo)) return;
+        ultimo = chiave;
         testa.removeAllViews();
         lista.removeAllViews();
+        mostraLogo(false);
         try {
-            if (carrello != null) disegnaCarrello(new JSONObject(carrello));
-            else if (dati != null) disegnaRiassunto(new JSONObject(dati));
-            else attesa();
+            JSONObject breve = riassunto == null ? null : new JSONObject(riassunto);
+            // "Comanda inviata" passa davanti al carrello per i pochi secondi in cui dura.
+            if (breve != null && "status".equals(breve.optString("kind"))) disegnaRiassunto(breve);
+            else if (carrello != null) disegnaCarrello(new JSONObject(carrello));
+            else if (breve != null && !"idle".equals(breve.optString("kind"))) disegnaRiassunto(breve);
+            else mostraLogo(true);
         } catch (Exception e) {
-            attesa();
+            mostraLogo(true);
         }
     }
 
-    private void attesa() {
-        testa.addView(testo("Il Girasole", 64, ORO, true));
-        testa.addView(testo("Scegli un tavolo", 34, GRIGIO, false));
+    private void mostraLogo(boolean si) {
+        logo.setVisibility(si ? View.VISIBLE : View.GONE);
+        pannello.setVisibility(si ? View.GONE : View.VISIBLE);
     }
 
     private void disegnaRiassunto(JSONObject o) {
-        if ("idle".equals(o.optString("kind"))) {
-            attesa();
-            return;
-        }
         testa.addView(testo(o.optString("top"), 52, ORO, true));
         testa.addView(testo(o.optString("main"), 84, Color.WHITE, true));
         testa.addView(testo(o.optString("bottom"), 34, GRIGIO, false));
@@ -141,7 +158,7 @@ public class RearActivity extends Activity {
 
     private void disegnaCarrello(JSONObject o) throws Exception {
         if (o.isNull("tavolo")) {
-            attesa();
+            mostraLogo(true);
             return;
         }
         testa.addView(riga(testo(o.optString("tavolo"), 46, ORO, true), testo(o.optString("totale"), 52, Color.WHITE, true)));
@@ -151,7 +168,7 @@ public class RearActivity extends Activity {
         String allergie = o.optString("allergie");
         if (!allergie.isEmpty()) testa.addView(testo("Allergie: " + allergie, 29, ROSSO, true));
         View linea = new View(this);
-        linea.setBackgroundColor(Color.DKGRAY);
+        linea.setBackgroundColor(Color.rgb(0x8C, 0x5A, 0x52));
         LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, Math.max(1, px(2)));
         l.setMargins(0, px(10), 0, px(6));
         testa.addView(linea, l);
