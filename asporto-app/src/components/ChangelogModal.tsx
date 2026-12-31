@@ -15,6 +15,13 @@ interface ChangeEntry {
 
 const CHANGELOG: ChangeEntry[] = [
   {
+    version: '2.11.0',
+    date: '2026-12-31',
+    type: 'feature',
+    title: 'Ordini a Planet dal Magazzino',
+    description: 'In Magazzino, "Da ordinare", il pulsante "Apri il portale" porta al sito degli ordini di Planet',
+  },
+  {
     version: '2.10.0',
     date: '2026-12-29',
     type: 'feature',

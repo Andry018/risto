@@ -19,6 +19,7 @@ import { useToast } from './Toast';
 import NumericKeypad from './NumericKeypad';
 import BarcodeScanner from './BarcodeScanner';
 import Foglio from './cameriere/Foglio';
+import PortalePlanet from './magazzino/PortalePlanet';
 import { Campo, Schede, Testata, Vuoto } from './gestione/Pezzi';
 import { btnTesta, campo, riquadro, scelta } from './gestione/stile';
 import { btn, btnOro } from './sala/ui';
@@ -385,6 +386,7 @@ export default function MagazzinoView({ onNavigateHome }: { onNavigateHome?: () 
       {/* ── Da ordinare ──────────────────────────────────────── */}
       {tab === 'ordini' && (
         <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pb-6">
+          <PortalePlanet />
           {loading ? (
             <p className="text-center text-gray-400 text-[15px] py-10">Caricamento…</p>
           ) : ordini.length === 0 ? (
