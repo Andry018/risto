@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Plus, Settings2, UtensilsCrossed } from 'lucide-react';
+import { Camera, Plus, Settings2, UtensilsCrossed } from 'lucide-react';
 import type { Product } from '../../types/entities';
 import { Schede, Vuoto } from '../gestione/Pezzi';
 import { btnTesta, scelta } from '../gestione/stile';
-import { btnOro, euro } from '../sala/ui';
+import { btn, btnOro, euro } from '../sala/ui';
 import GestioneCategorie, { type AzioniCategorie } from './GestioneCategorie';
 import { AvailabilitySwitch, GRIGLIA, Riga, SearchField } from './kitchenUi';
 
@@ -32,7 +32,7 @@ function RigaPiatto({ piatto, canEditMenu, onModifica, onDisponibile }: {
 /** I piatti del menu: cosa è finito e, per chi può, prezzi e categorie. */
 export default function MenuTab({
   products, allCategories, menuCategory, onMenuCategoryChange, menuSearch, onMenuSearchChange,
-  canEditMenu, onNewProduct, onEditProduct, onToggleAvailability, onMarkAllUnavailable, categorie,
+  canEditMenu, onNewProduct, onFoto, onEditProduct, onToggleAvailability, onMarkAllUnavailable, categorie,
 }: {
   products: Product[];
   allCategories: string[];
@@ -42,6 +42,7 @@ export default function MenuTab({
   onMenuSearchChange: (s: string) => void;
   canEditMenu: boolean;
   onNewProduct: () => void;
+  onFoto: () => void;
   onEditProduct: (product: Product) => void;
   onToggleAvailability: (id: string, current: boolean) => void;
   onMarkAllUnavailable: () => void;
@@ -67,6 +68,7 @@ export default function MenuTab({
       <div className="flex flex-wrap items-center gap-2.5">
         <SearchField value={menuSearch} onChange={onMenuSearchChange} placeholder="Cerca un piatto" />
         {canEditMenu && <button onClick={onNewProduct} className={`${btnOro} h-12 px-5 flex items-center justify-center gap-2 max-sm:flex-1`}><Plus size={20} /> Nuovo piatto</button>}
+        {canEditMenu && <button onClick={onFoto} className={`${btn} h-12 px-4 flex items-center justify-center gap-2 max-sm:flex-1 whitespace-nowrap`}><Camera size={20} /> Foto lavagnetta</button>}
         <button onClick={onMarkAllUnavailable} className="h-12 px-4 rounded-2xl bg-[#4A1717] text-[#FCA5A5] font-semibold active:scale-[0.97] max-sm:flex-1">Tutto esaurito</button>
       </div>
 

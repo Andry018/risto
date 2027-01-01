@@ -46,6 +46,7 @@ const FILE_OPTIONS = [
   { key: 'print-env', label: 'Stampante' },
   { key: 'ecr-env', label: 'POS e cassa' },
   { key: 'wa-env', label: 'WhatsApp' },
+  { key: 'ai-env', label: 'Foto lavagnetta' },
 ];
 
 export default function SystemPanelView() {

@@ -37,7 +37,7 @@ fi
 
 tar -czf "$DEST/config.tar.gz" -C "$BASE" --ignore-failed-read \
   supabase/.env asporto-app/.env asporto-app/ecr-agent/.env asporto-app/print-agent/.env \
-  asporto-app/wa-agent/.env admin-server/secrets.env telegram-bot/.env 2>/dev/null || true
+  asporto-app/wa-agent/.env admin-server/secrets.env admin-server/ai.env telegram-bot/.env 2>/dev/null || true
 
 chmod -R go-rwx "$DEST"
 log "Backup completato: $(du -sh "$DEST" | cut -f1)"

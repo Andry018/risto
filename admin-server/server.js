@@ -18,6 +18,8 @@ const AUTOPULL_SCRIPT = IS_WIN ? path.join(BASE, 'autopull.bat')              : 
 // Token dello staff (PIN di un amministratore nel gestionale): niente più ADMIN_SECRET da copiare.
 const { staffFromRequest, isConfigured: staffAuthConfigured } = require(path.join(__dirname, '..', 'shared', 'staff-token.js'));
 
+const { leggiLavagnetta, ENV_VUOTO: AI_ENV_VUOTO } = require('./lavagnetta.js');
+
 function authenticate(req) {
   return staffFromRequest(req, ['admin']) !== null;
 }
@@ -105,12 +107,13 @@ const EDITABLE_FILES = {
   'ecr-env':   path.join(BASE, 'asporto-app', 'ecr-agent', '.env'),
   'print-env': path.join(BASE, 'asporto-app', 'print-agent', '.env'),
   'wa-env':    path.join(BASE, 'asporto-app', 'wa-agent', '.env'),
+  'ai-env':    path.join(BASE, 'admin-server', 'ai.env'),
 };
 
-function readBody(req) {
+function readBody(req, max = 100_000) {
   return new Promise((resolve, reject) => {
     let body = '';
-    req.on('data', chunk => { body += chunk; if (body.length > 100_000) req.destroy(); });
+    req.on('data', chunk => { body += chunk; if (body.length > max) req.destroy(); });
     req.on('end', () => { try { resolve(JSON.parse(body || '{}')); } catch { resolve({}); } });
     req.on('error', reject);
   });
@@ -241,7 +244,7 @@ async function router(req, res) {
     const filePath = EDITABLE_FILES[name];
     if (!filePath) return json(res, 400, { ok: false, error: 'File non consentito' });
     try {
-      const content = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : '';
+      const content = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : name === 'ai-env' ? AI_ENV_VUOTO : '';
       return json(res, 200, { ok: true, content });
     } catch (e) {
       return json(res, 500, { ok: false, error: e.message });
@@ -257,10 +260,20 @@ async function router(req, res) {
     if (typeof body.content !== 'string') return json(res, 400, { ok: false, error: 'Contenuto mancante' });
     try {
       fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      fs.writeFileSync(filePath, body.content, 'utf8');
+      fs.writeFileSync(filePath, body.content, { encoding: 'utf8', mode: 0o600 });
       return json(res, 200, { ok: true, message: 'File salvato' });
     } catch (e) {
       return json(res, 500, { ok: false, error: e.message });
+    }
+  }
+
+  // POST /api/lavagnetta  { foto: base64 jpeg, menu: [nomi], categorie: [nomi] } → piatti letti, niente viene salvato
+  if (method === 'POST' && pathname === '/api/lavagnetta') {
+    try {
+      const body = await readBody(req, 1_000_000);
+      return json(res, 200, { ok: true, piatti: await leggiLavagnetta(body, { file: EDITABLE_FILES['ai-env'] }) });
+    } catch (e) {
+      return json(res, e.status || 500, { ok: false, error: e.status ? e.message : 'Errore nella lettura della foto' });
     }
   }
 

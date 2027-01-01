@@ -81,6 +81,8 @@ Lingua del progetto: **italiano** (UI, commenti, commit).
 - Agent sul server (admin-server, ecr-agent, wa-agent): accesso col token del PIN (`Authorization: Bearer`,
   `staffAuthHeaders()` nel client), verificato da `shared/staff-token.js` col JWT secret in `/opt/risto/supabase/.env`.
   Niente secret condivisi da copiare sui dispositivi.
+- **Foto lavagnetta** (`admin-server/lavagnetta.js`, `admin/FotoLavagnetta.tsx`): Gemini legge piatti e prezzi, chiave in `admin-server/ai.env` (Pannello Sistema), mai nel client.
+  La lettura non salva niente: nel menu va solo ciò che l'operatore accetta.
 - Non modificare `.env`, keystore o `package-lock.json` a mano (bloccato da `.claude/hooks/protect-files.js`).
 
 ## Hardware / contesto

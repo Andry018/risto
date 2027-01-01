@@ -10,6 +10,8 @@ import { Schede, Testata } from './gestione/Pezzi';
 import { useConfirm } from './ConfirmModal';
 import { useToast } from './Toast';
 import ProductFormModal from './ProductFormModal';
+import FotoLavagnetta from './admin/FotoLavagnetta';
+import { prezzoRiga, type RigaLavagnetta } from '../lib/lavagnetta';
 import HaccpView from './HaccpView';
 import CassaFiscaleTab from './admin/CassaFiscaleTab';
 import MenuTab from './admin/MenuTab';
@@ -52,6 +54,8 @@ export default function AdminView({ onNavigateHome }: AdminViewProps = {}) {
   /** Piatto o aggiunta nella finestra aperta: senza `id` è nuovo. */
   const [piatto, setPiatto] = useState<Partial<Product> | null>(null);
   const [aggiunta, setAggiunta] = useState<Partial<Ingredient> | null>(null);
+
+  const [fotoLavagnetta, setFotoLavagnetta] = useState(false);
 
   const [removalPriceDrafts, setRemovalPriceDrafts] = useState<Record<string, string>>({});
   const [additionPriceDrafts, setAdditionPriceDrafts] = useState<Record<string, string>>({});
@@ -204,6 +208,24 @@ export default function AdminView({ onNavigateHome }: AdminViewProps = {}) {
     fetchProducts();
   };
 
+  /** Piatti accettati dalla foto: quelli del menu tornano disponibili col prezzo della lavagnetta, gli altri si creano. */
+  const salvaLavagnetta = async (righe: RigaLavagnetta[]): Promise<string[]> => {
+    if (!supabase || !canEditMenu) return [];
+    const sb = supabase;
+    const fatte: string[] = [];
+    for (const r of righe) {
+      const prezzo = prezzoRiga(r);
+      const { data, error } = r.prodottoId
+        ? await sb.from('prodotti').update({ prezzo, disponibile: true }).eq('id', r.prodottoId).select('id')
+        : await sb.from('prodotti').upsert({ id: r.id, nome: r.nome.trim(), prezzo, categoria: r.categoria, sottocategoria: '', disponibile: true, ingredienti: [] }).select('id');
+      if (!error && data?.length) fatte.push(r.id);
+    }
+    await fetchProducts();
+    const nuovi = righe.filter(r => !r.prodottoId && fatte.includes(r.id)).length;
+    if (fatte.length) addToast({ type: 'success', title: fatte.length === 1 ? '1 piatto disponibile' : `${fatte.length} piatti disponibili`, message: nuovi ? `${nuovi === 1 ? 'Uno è nuovo' : `${nuovi} sono nuovi`}: aggiungi gli allergeni.` : undefined });
+    return fatte;
+  };
+
   const handleSaveIngredient = async (dati: Partial<Ingredient>) => {
     if (!supabase || !canEditMenu) return;
     const { error } = dati.id
@@ -303,6 +325,7 @@ export default function AdminView({ onNavigateHome }: AdminViewProps = {}) {
             onMenuSearchChange={setMenuSearch}
             canEditMenu={canEditMenu}
             onNewProduct={() => setPiatto({ nome: '', prezzo: 0, categoria: menuCategory || allCategories[0] || 'Antipasti', sottocategoria: '', disponibile: true, ingredienti: [] })}
+            onFoto={() => setFotoLavagnetta(true)}
             onEditProduct={setPiatto}
             onToggleAvailability={toggleAvailability}
             onMarkAllUnavailable={() => void markAllUnavailableExceptDrinks()}
@@ -344,6 +367,7 @@ export default function AdminView({ onNavigateHome }: AdminViewProps = {}) {
       </main>
 
       {piatto && <ProductFormModal key={piatto.id ?? 'nuovo'} piatto={piatto} allCategories={allCategories} onSalva={handleSaveProduct} onElimina={id => void deleteProduct(id)} onChiudi={() => setPiatto(null)} />}
+      {fotoLavagnetta && <FotoLavagnetta products={products} allCategories={allCategories} onSalva={salvaLavagnetta} onChiudi={() => setFotoLavagnetta(false)} />}
       {aggiunta && <IngredientFormModal key={aggiunta.id ?? 'nuova'} ingrediente={aggiunta} onSalva={handleSaveIngredient} onElimina={id => void deleteIngredient(id)} onChiudi={() => setAggiunta(null)} />}
     </div>
   );

@@ -15,6 +15,18 @@ interface ChangeEntry {
 
 const CHANGELOG: ChangeEntry[] = [
   {
+    version: '2.12.0',
+    date: '2027-01-01',
+    type: 'feature',
+    title: 'Menu dalla foto della lavagnetta',
+    description: 'In Cucina, Menu, "Foto lavagnetta" legge piatti e prezzi scritti a mano',
+    details: [
+      'Ogni piatto si controlla e si accetta: prima non cambia niente',
+      'I piatti che ci sono già tornano disponibili con il prezzo della lavagnetta, gli altri si creano',
+      'Serve la chiave di Google Gemini, da mettere nel Pannello Sistema',
+    ],
+  },
+  {
     version: '2.11.0',
     date: '2026-12-31',
     type: 'feature',
