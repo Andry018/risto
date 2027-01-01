@@ -38,6 +38,13 @@
             <meta-data android:name="miui.rear.policy" android:value="1" />
         </activity>
 
+        <!-- Solo la fotocamera, e solo per la foto che le si chiede -->
+        <provider
+            android:name=".FotoProvider"
+            android:authorities="${applicationId}.foto"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

@@ -9,12 +9,14 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.text.TextUtils;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -45,7 +47,12 @@ public class MainActivity extends Activity {
 
     private static final long CONTROLLO_MS = 6000;
 
+    private static final int SCELTA_FOTO = 1;
+
     private WebView web;
+    /** La pagina aspetta una foto: va sempre risposto, anche se si annulla, sennò il pulsante resta morto. */
+    private ValueCallback<Uri[]> attesaFoto;
+    private Uri fotoScattata;
     private final Handler orologio = new Handler(Looper.getMainLooper());
     /** Se lo sfondo Xiaomi si riprende il retro mentre l'app è aperta, lo rimette il carrello. */
     private final Runnable controllo = new Runnable() {
@@ -84,6 +91,26 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Ponte(), "RistoNativo");
         web.setWebChromeClient(new WebChromeClient() {
             private long ultimoAvviso;
+
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> risposta, FileChooserParams p) {
+                rispondiFoto(null);
+                attesaFoto = risposta;
+                try {
+                    if (p.isCaptureEnabled()) {
+                        fotoScattata = FotoProvider.nuova(MainActivity.this);
+                        startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                            .putExtra(MediaStore.EXTRA_OUTPUT, fotoScattata)
+                            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION), SCELTA_FOTO);
+                    } else {
+                        startActivityForResult(p.createIntent(), SCELTA_FOTO);
+                    }
+                } catch (Exception e) {
+                    rispondiFoto(null);
+                    Toast.makeText(MainActivity.this, "Impossibile aprire " + (p.isCaptureEnabled() ? "la fotocamera" : "le foto"), Toast.LENGTH_LONG).show();
+                }
+                return true;
+            }
 
             /** Gli errori di rete della pagina a schermo: senza PC è l'unico modo di leggerli. */
             @Override
@@ -140,6 +167,23 @@ public class MainActivity extends Activity {
         });
         radice.addView(web);
         web.loadUrl(INIZIO);
+    }
+
+    private void rispondiFoto(Uri[] foto) {
+        ValueCallback<Uri[]> r = attesaFoto;
+        attesaFoto = null;
+        fotoScattata = null;
+        if (r != null) r.onReceiveValue(foto);
+    }
+
+    @Override
+    protected void onActivityResult(int richiesta, int esito, Intent dati) {
+        if (richiesta != SCELTA_FOTO) {
+            super.onActivityResult(richiesta, esito, dati);
+            return;
+        }
+        if (fotoScattata == null) rispondiFoto(WebChromeClient.FileChooserParams.parseResult(esito, dati));
+        else rispondiFoto(esito == RESULT_OK && FotoProvider.scattata(this, fotoScattata) ? new Uri[]{fotoScattata} : null);
     }
 
     private final class Ponte {
