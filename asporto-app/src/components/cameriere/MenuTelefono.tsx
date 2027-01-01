@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ChevronLeft, Minus, Pencil, Plus, Search, Send, X } from 'lucide-react';
 import type { CustomizedItem, Ingredient, Portata, Product, Tavolo } from '../../types/entities';
 import { raggruppaMenu } from '../../lib/categorieMenu';
@@ -9,6 +9,7 @@ import type { PendingSummary } from '../../lib/orderPending';
 import { btn, btnOro, euro } from '../sala/ui';
 import { coloreCategoria, USCITE } from './stile';
 import { dettagliPiatto } from './dettagli';
+import BarraRicerca from './BarraRicerca';
 
 const semplice = (i: CustomizedItem) => i.addedIngredients.length === 0 && i.removedIngredients.length === 0 && !i.notes;
 
@@ -30,7 +31,6 @@ export default function MenuTelefono({ tavolo, products, ingredients, cart, pend
   const [scelta, setScelta] = useState<string | null>(null);
   /** null = ricerca chiusa */
   const [cerca, setCerca] = useState<string | null>(null);
-  const campoCerca = useRef<HTMLInputElement>(null);
   const tastiera = useTastiera(cerca !== null);
 
   const disponibili = useMemo(() => {
@@ -108,18 +108,7 @@ export default function MenuTelefono({ tavolo, products, ingredients, cart, pend
         {speciali.map(i => <div key={i.uniqueId} className="shrink-0 rounded-2xl overflow-hidden"><RigaModificata testo={`${n(i)} ${i.nome}, ${euro(calculateItemPrice(i, ingredients) / i.quantity * n(i))}`} onApri={() => onModifica(i)} onTogli={() => onTogliNuovi(i)} /></div>)}
       </main>
       <div style={tastiera ? { marginBottom: tastiera } : undefined} className="shrink-0 px-3 pt-2 pb-[max(0.8rem,env(safe-area-inset-bottom))] flex flex-col gap-2 bg-surface border-t border-surface-light">
-        {/* In basso, vicino al pollice: la X prima svuota e poi chiude */}
-        {cerca !== null && (
-          <div className="flex gap-2">
-            <input ref={campoCerca} type="search" autoFocus aria-label="Cerca un piatto" placeholder="Nome del piatto" value={cerca} onChange={e => setCerca(e.target.value)} className="flex-1 min-w-0 h-14 px-4 rounded-2xl bg-charcoal border-2 border-gold text-lg text-white outline-none [&::-webkit-search-cancel-button]:hidden" />
-            <button
-              onPointerDown={e => e.preventDefault()}
-              onClick={() => { if (cerca) { setCerca(''); campoCerca.current?.focus(); } else setCerca(null); }}
-              aria-label={cerca ? 'Cancella ricerca' : 'Chiudi ricerca'}
-              className="w-14 h-14 shrink-0 rounded-2xl bg-surface-light border border-white/10 flex items-center justify-center active:scale-90"
-            ><X size={24} /></button>
-          </div>
-        )}
+        {cerca !== null && <BarraRicerca testo={cerca} onTesto={setCerca} onChiudi={() => setCerca(null)} />}
         {cerca === null && pending.count > 0 && <button onClick={onSenzaStampa} disabled={busy} className={`${btn} h-12 text-[17px]`}>Metti sul conto senza stampare</button>}
         <div className="flex gap-2">
           {cerca === null && <button onClick={() => setCerca('')} aria-label="Apri ricerca" className="w-14 h-14 shrink-0 rounded-2xl bg-surface-light border border-white/10 flex items-center justify-center active:scale-90"><Search size={23} /></button>}

@@ -14,9 +14,11 @@ import { newUniqueId } from '../lib/id';
 import { ChevronLeft, Minus, Pencil, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
 import { raggruppaMenu } from '../lib/categorieMenu';
 import { cercaPerNome } from '../lib/cerca';
+import { useTastiera } from '../lib/useTastiera';
 import { carrelloPerOrdine, piattoDisponibile } from '../lib/comandaCassa';
 import { coloreCategoria } from './cameriere/stile';
 import { dettagliPiatto } from './cameriere/dettagli';
+import BarraRicerca from './cameriere/BarraRicerca';
 import { Campo, Testata, Vuoto } from './gestione/Pezzi';
 import { btnElimina, btnTesta, campo } from './gestione/stile';
 import { btnOro, euro } from './sala/ui';
@@ -50,6 +52,9 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
   const [pickupTime, setPickupTime] = useState(''); // HH:MM di ritiro, scelto liberamente
   const [saving, setSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  /** Solo telefono: la ricerca sta in basso e si apre con la lente */
+  const [ricercaAperta, setRicercaAperta] = useState(false);
+  const tastiera = useTastiera(ricercaAperta);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   /** Sul telefono menu e ordine sono due schermate */
   const [vedeOrdine, setVedeOrdine] = useState(false);
@@ -235,7 +240,7 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
     <div className="h-dvh bg-charcoal text-white flex overflow-hidden">
       <main className={`flex-1 min-w-0 flex-col gap-3 p-3 sm:p-4 pb-0 sm:pb-0 lg:flex ${vedeOrdine ? 'hidden' : 'flex'}`}>
         <Testata titolo="Nuovo asporto" onIndietro={() => void indietro()}>
-          <div className="relative w-36 sm:w-64">
+          <div className="relative hidden sm:block w-64">
             <Search size={19} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
             <input type="text" placeholder="Cerca" aria-label="Cerca un piatto" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="w-full h-12 pl-11 pr-11 rounded-2xl bg-surface border border-surface-light text-base text-white placeholder:text-gray-400 outline-none focus:border-gold" />
             {searchQuery && <button onClick={() => setSearchQuery('')} aria-label="Cancella ricerca" className="absolute right-0 top-0 w-11 h-12 flex items-center justify-center text-gray-300"><X size={18} /></button>}
@@ -245,7 +250,7 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
           {[null, ...gruppi.map(g => g.nome)].map(c => {
             const stile = coloreCategoria(c ?? '');
             const attiva = activeCategory === c;
-            return <button key={c ?? 'tutto'} onClick={() => { setActiveCategory(c); setSearchQuery(''); }} aria-pressed={attiva} className={`shrink-0 h-12 px-4 rounded-2xl text-[15px] font-semibold active:scale-95 ${attiva ? stile.on : stile.off}`}>{c ?? 'Tutto'}</button>;
+            return <button key={c ?? 'tutto'} onClick={() => { setActiveCategory(c); setSearchQuery(''); setRicercaAperta(false); }} aria-pressed={attiva} className={`shrink-0 h-12 px-4 rounded-2xl text-[15px] font-semibold active:scale-95 ${attiva ? stile.on : stile.off}`}>{c ?? 'Tutto'}</button>;
           })}
         </div>
         <div key={activeCategory ?? 'tutto'} className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pb-4 flex flex-col gap-4">
@@ -272,9 +277,15 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
             </section>
           ))}
         </div>
-        <button onClick={() => setVedeOrdine(true)} className={`${btnOro} lg:hidden shrink-0 mb-3 h-16 px-5 flex items-center justify-between text-lg`}>
-          <span>Ordine, {pezzi} {pezzi === 1 ? 'pezzo' : 'pezzi'}</span><span className="tabular-nums">{euro(total)}</span>
-        </button>
+        <div style={tastiera ? { marginBottom: tastiera } : undefined} className="lg:hidden shrink-0 pb-3 flex flex-col gap-2">
+          {ricercaAperta && <div className="sm:hidden"><BarraRicerca testo={searchQuery} onTesto={setSearchQuery} onChiudi={() => setRicercaAperta(false)} /></div>}
+          <div className="flex gap-2">
+            {!ricercaAperta && <button onClick={() => setRicercaAperta(true)} aria-label="Apri ricerca" className="sm:hidden w-16 h-16 shrink-0 rounded-2xl bg-surface-light border border-white/10 flex items-center justify-center active:scale-90"><Search size={24} /></button>}
+            <button onClick={() => { setRicercaAperta(false); setSearchQuery(''); setVedeOrdine(true); }} className={`${btnOro} flex-1 h-16 px-5 flex items-center justify-between text-lg`}>
+              <span>Ordine, {pezzi} {pezzi === 1 ? 'pezzo' : 'pezzi'}</span><span className="tabular-nums">{euro(total)}</span>
+            </button>
+          </div>
+        </div>
       </main>
 
       <aside className={`w-full lg:w-[400px] shrink-0 bg-surface flex-col lg:flex ${vedeOrdine ? 'flex' : 'hidden'}`}>
