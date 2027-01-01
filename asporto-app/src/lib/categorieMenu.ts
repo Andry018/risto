@@ -25,6 +25,9 @@ export function raggruppaMenu(piatti: Product[]): { nome: string; piatti: Produc
   return [...per.entries()].map(([nome, lista]) => ({ nome, piatti: lista })).sort((a, b) => posto(a.nome) - posto(b.nome) || a.nome.localeCompare(b.nome));
 }
 
+/** Le categorie che cambiano ogni giorno: solo queste si segnano esaurite tutte insieme. Pizze, fritti, dolci e bevande restano. */
+export const CUCINA_DEL_GIORNO = ['Antipasti', 'Primi', 'Secondi', 'Contorni'];
+
 /** Le categorie divise in gruppi. */
 export const GRUPPI: Record<string, string[]> = {
   'Bevande': ['Acqua', 'Bibite', 'Vini della Casa', 'Birra alla Spina', 'Birra in Vetro', 'Senza Glutine', 'Analcolica', 'Vini Bottiglia'],

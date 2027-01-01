@@ -156,6 +156,11 @@ export default function FileManagerView() {
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 22 * 1024 * 1024) {
+      e.target.value = '';
+      addToast({ type: 'error', title: 'File troppo grande', message: 'Si possono caricare file fino a 22 MB.' });
+      return;
+    }
     const reader = new FileReader();
     reader.onload = async () => {
       try {

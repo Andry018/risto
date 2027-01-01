@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Camera, Check, ImagePlus, Loader2 } from 'lucide-react';
 import type { Product } from '../../types/entities';
-import { categorieDeiPiatti, leggiFoto, piattiDelMenu, preparaFoto, prezzoRiga, rigaValida, righeDaFoto, type RigaLavagnetta } from '../../lib/lavagnetta';
+import { categorieDeiPiatti, leggiFoto, nonScritti, piattiDelMenu, preparaFoto, prezzoRiga, rigaValida, righeDaFoto, type RigaLavagnetta } from '../../lib/lavagnetta';
 import { GRUPPI } from '../../lib/categorieMenu';
 import Foglio from '../cameriere/Foglio';
 import { Campo } from '../gestione/Pezzi';
@@ -81,16 +81,20 @@ function SceltaFoto({ nome, icona, scatta, className, onFoto }: { nome: string; 
 /** Foto della lavagnetta o del menu di carta: legge piatti e prezzi, si controllano uno a uno, e solo gli accettati vanno nel menu. */
 export default function FotoLavagnetta({ products, allCategories, onSalva, onChiudi }: {
   products: Product[]; allCategories: string[];
-  /** Salva le righe e restituisce gli id di quelle riuscite. */
-  onSalva: (righe: RigaLavagnetta[]) => Promise<string[]>; onChiudi: () => void;
+  /** Salva le righe, poi segna esauriti i piatti `daSpegnere`. Restituisce gli id di quelle riuscite. */
+  onSalva: (righe: RigaLavagnetta[], daSpegnere: string[]) => Promise<string[]>; onChiudi: () => void;
 }) {
   const [foto, setFoto] = useState('');
   const [righe, setRighe] = useState<RigaLavagnetta[] | null>(null);
   const [attesa, setAttesa] = useState<'leggo' | 'salvo' | null>(null);
   const [errore, setErrore] = useState('');
+  const [spegni, setSpegni] = useState(false);
   const giro = useRef(0);
+  /** Già salvati in un tentativo riuscito a metà: non sono "gli altri" */
+  const [salvati, setSalvati] = useState<string[]>([]);
   const menu = piattiDelMenu(products), categorie = categorieDeiPiatti(allCategories);
   const accettate = (righe ?? []).filter(r => r.accettata);
+  const altri = nonScritti(products, new Set([...salvati, ...accettate.map(r => r.prodottoId || r.id)]));
 
   const leggi = async (file: File) => {
     const mio = ++giro.current;
@@ -117,7 +121,8 @@ export default function FotoLavagnetta({ products, allCategories, onSalva, onChi
 
   const salva = async () => {
     setAttesa('salvo'); setErrore('');
-    const fatte = await onSalva(accettate);
+    const fatte = await onSalva(accettate, spegni ? altri.map(p => p.id) : []);
+    setSalvati(s => [...s, ...accettate.filter(r => fatte.includes(r.id)).map(r => r.prodottoId || r.id)]);
     setAttesa(null);
     if (fatte.length === accettate.length) { onChiudi(); return; }
     setRighe(rs => rs && rs.filter(r => !fatte.includes(r.id)));
@@ -148,8 +153,18 @@ export default function FotoLavagnetta({ products, allCategories, onSalva, onChi
       {foto && <img src={foto} alt="Menu fotografato" className="w-full max-h-[45dvh] shrink-0 object-contain rounded-2xl bg-charcoal" />}
       {righe && (
         <>
-          <p className="text-[15px] text-gray-300">I piatti accettati diventano disponibili con il prezzo della foto. Gli altri piatti del menu restano come sono.</p>
+          <p className="text-[15px] text-gray-300">I piatti accettati diventano disponibili con il prezzo della foto. Pizze, fritti, dolci e bevande che non accetti restano come sono.</p>
           <ul className="flex flex-col gap-3">{righe.map(r => <Riga key={r.id} riga={r} menu={menu} categorie={categorie} onCambia={patch => cambia(r.id, patch)} />)}</ul>
+          <button
+            type="button" aria-pressed={spegni} onClick={() => setSpegni(s => !s)} disabled={altri.length === 0}
+            className={`min-h-14 p-3.5 shrink-0 rounded-2xl border text-left flex items-center gap-3 disabled:opacity-40 ${spegni ? 'bg-white border-white text-black' : 'bg-surface-light/60 border-surface-light text-white'}`}
+          >
+            <span className={`w-7 h-7 shrink-0 rounded-lg border-2 flex items-center justify-center ${spegni ? 'border-black' : 'border-gray-400'}`}>{spegni && <Check size={18} />}</span>
+            <span className="text-base font-semibold">
+              {altri.length === 0 ? 'Nessun altro piatto di cucina da segnare esaurito' : `Segna ${altri.length === 1 ? 'esaurito' : 'esauriti'} ${altri.length === 1 ? 'l\'altro piatto' : `gli altri ${altri.length} piatti`} di cucina`}
+              <span className={`block text-[15px] font-medium ${spegni ? 'text-gray-700' : 'text-gray-300'}`}>Antipasti, primi, secondi e contorni che non hai accettato. Se il menu ha più pagine, sceglilo solo per una pagina che li contiene tutti.</span>
+            </span>
+          </button>
         </>
       )}
     </Foglio>

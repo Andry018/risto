@@ -110,11 +110,16 @@ const EDITABLE_FILES = {
   'ai-env':    path.join(BASE, 'admin-server', 'ai.env'),
 };
 
+/** Corpo JSON della richiesta. Oltre `max` byte risponde 413: si legge lo stesso fino in fondo, sennò il browser vede solo "rete caduta". */
 function readBody(req, max = 100_000) {
   return new Promise((resolve, reject) => {
-    let body = '';
-    req.on('data', chunk => { body += chunk; if (body.length > max) req.destroy(); });
-    req.on('end', () => { try { resolve(JSON.parse(body || '{}')); } catch { resolve({}); } });
+    const pezzi = []; // Buffer interi: unirli come testo rompeva le accentate a cavallo di due pezzi
+    let letti = 0;
+    req.on('data', chunk => { letti += chunk.length; if (letti <= max) pezzi.push(chunk); else pezzi.length = 0; });
+    req.on('end', () => {
+      if (letti > max) { reject(Object.assign(new Error('File troppo grande'), { status: 413 })); return; }
+      try { resolve(JSON.parse(Buffer.concat(pezzi).toString('utf8') || '{}')); } catch { resolve({}); }
+    });
     req.on('error', reject);
   });
 }
@@ -284,8 +289,8 @@ async function router(req, res) {
     if (req.headers['x-risto-lan'] !== '1') {
       return json(res, 403, { ok: false, error: 'File Manager disponibile solo dalla rete del locale o da Tailscale' });
     }
-    const body = await readBody(req);
     try {
+      const body = await readBody(req, FM_MAX_BODY);
       return json(res, 200, { ok: true, ...fileManager(body) });
     } catch (e) {
       return json(res, e.status || 500, { ok: false, error: e.message });
@@ -298,6 +303,7 @@ async function router(req, res) {
 }
 
 // ── File Manager ────────────────────────────────────────
+const FM_MAX_BODY = 30 * 1024 * 1024; // come client_max_body_size in nginx: in base64 sono circa 22 MB di file
 const FM_MAX_READ = 2 * 1024 * 1024; // 2 MB: oltre non ha senso aprirlo nell'editor
 
 function fmError(status, message) {
@@ -368,7 +374,11 @@ if (!staffAuthConfigured()) {
   console.error('[ADMIN] JWT secret di Supabase non trovato (supabase/.env o STAFF_JWT_SECRET): ogni richiesta verrà rifiutata.');
 }
 
-const server = http.createServer(router);
+const server = http.createServer((req, res) => {
+  router(req, res).catch((e) => {
+    if (!res.headersSent) json(res, e.status || 500, { ok: false, error: e.message });
+  });
+});
 
 function tryListen(port) {
   server.listen(port, '127.0.0.1', () => {

@@ -4,6 +4,7 @@ import { requireManagerPin, getCurrentUser } from '../lib/staffAuth';
 import { supabase, IS_DEMO_MODE } from '../lib/supabase';
 import type { Product, Ingredient } from '../types/entities';
 import { MOCK_PRODUCTS, MOCK_INGREDIENTS } from '../lib/MockData';
+import { CUCINA_DEL_GIORNO } from '../lib/categorieMenu';
 import { getCategoryOrder, saveCategoryOrder } from '../lib/categoryUtils';
 import { List, Minus, Plus, Receipt, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { Schede, Testata } from './gestione/Pezzi';
@@ -32,8 +33,6 @@ type KitchenTab = (typeof SCHEDE)[number]['id'];
 const schedaValida = (tab: string | null): tab is KitchenTab => SCHEDE.some(s => s.id === tab);
 
 const inEuro = (n: number) => n.toFixed(2).replace('.', ',');
-
-const DRINK_CATEGORIES = ['Bevande', 'Caffè e Liquori'];
 
 interface AdminViewProps {
   onNavigateHome?: () => void;
@@ -162,22 +161,22 @@ export default function AdminView({ onNavigateHome }: AdminViewProps = {}) {
     }
   };
 
-  const markAllUnavailableExceptDrinks = async () => {
+  const segnaCucinaEsaurita = async () => {
     if (!supabase) return;
-    const toDisable = products.filter(p => !DRINK_CATEGORIES.includes(p.categoria) && p.disponibile);
+    const toDisable = products.filter(p => CUCINA_DEL_GIORNO.includes(p.categoria) && p.disponibile);
     if (toDisable.length === 0) {
-      addToast({ type: 'success', title: 'Già fatto', message: 'Tutti i piatti sono già non disponibili.' });
+      addToast({ type: 'success', title: 'Già fatto', message: 'Antipasti, primi, secondi e contorni sono già esauriti.' });
       return;
     }
     const ok = await confirm({
       title: 'Segnare tutto esaurito?',
-      message: `${toDisable.length} piatti non si potranno più ordinare. Restano solo bevande, caffè e liquori. Per rimetterli si toccano uno a uno.`,
+      message: `${toDisable.length} ${toDisable.length === 1 ? 'piatto' : 'piatti'} tra antipasti, primi, secondi e contorni. Pizze, fritti, dolci e bevande non si toccano. Per rimetterli: uno a uno, o con la foto del menu.`,
       confirmLabel: 'Tutto esaurito',
       destructive: true,
     });
     if (!ok) return;
-    setProducts(prev => prev.map(p => DRINK_CATEGORIES.includes(p.categoria) ? p : { ...p, disponibile: false }));
     const ids = toDisable.map(p => p.id);
+    setProducts(prev => prev.map(p => ids.includes(p.id) ? { ...p, disponibile: false } : p));
     const { error } = await supabase.from('prodotti').update({ disponibile: false }).in('id', ids);
     if (error) {
       addToast({ type: 'error', title: 'Errore', message: 'Impossibile aggiornare la disponibilità.' });
@@ -209,7 +208,7 @@ export default function AdminView({ onNavigateHome }: AdminViewProps = {}) {
   };
 
   /** Piatti accettati dalla foto: quelli del menu tornano disponibili col prezzo della lavagnetta, gli altri si creano. */
-  const salvaLavagnetta = async (righe: RigaLavagnetta[]): Promise<string[]> => {
+  const salvaLavagnetta = async (righe: RigaLavagnetta[], daSpegnere: string[]): Promise<string[]> => {
     if (!supabase || !canEditMenu) return [];
     const sb = supabase;
     const fatte: string[] = [];
@@ -220,9 +219,16 @@ export default function AdminView({ onNavigateHome }: AdminViewProps = {}) {
         : await sb.from('prodotti').upsert({ id: r.id, nome: r.nome.trim(), prezzo, categoria: r.categoria, sottocategoria: r.gruppo, disponibile: true, ingredienti: [] }).select('id');
       if (!error && data?.length) fatte.push(r.id);
     }
+    // Gli altri si spengono solo se gli accettati sono salvati tutti: mai restare con il menu vuoto
+    let spenti = 0;
+    if (daSpegnere.length && fatte.length === righe.length) {
+      const { data, error } = await sb.from('prodotti').update({ disponibile: false }).in('id', daSpegnere).select('id');
+      spenti = data?.length ?? 0;
+      if (error) addToast({ type: 'error', title: 'Gli altri piatti sono ancora disponibili', message: 'Usa "Tutto esaurito" e rifai la foto, o segnali uno a uno.' });
+    }
     await fetchProducts();
     const nuovi = righe.filter(r => !r.prodottoId && fatte.includes(r.id)).length;
-    if (fatte.length) addToast({ type: 'success', title: fatte.length === 1 ? '1 piatto disponibile' : `${fatte.length} piatti disponibili`, message: nuovi ? `${nuovi === 1 ? 'Uno è nuovo' : `${nuovi} sono nuovi`}: aggiungi gli allergeni.` : undefined });
+    if (fatte.length) addToast({ type: 'success', title: fatte.length === 1 ? '1 piatto disponibile' : `${fatte.length} piatti disponibili`, message: [spenti && `${spenti} ${spenti === 1 ? 'segnato esaurito' : 'segnati esauriti'}.`, nuovi && `${nuovi === 1 ? 'Uno è nuovo' : `${nuovi} sono nuovi`}: aggiungi gli allergeni.`].filter(Boolean).join(' ') || undefined });
     return fatte;
   };
 
@@ -328,7 +334,7 @@ export default function AdminView({ onNavigateHome }: AdminViewProps = {}) {
             onFoto={() => setFotoLavagnetta(true)}
             onEditProduct={setPiatto}
             onToggleAvailability={toggleAvailability}
-            onMarkAllUnavailable={() => void markAllUnavailableExceptDrinks()}
+            onMarkAllUnavailable={() => void segnaCucinaEsaurita()}
             categorie={{
               aggiungi: nome => { if (!allCategories.includes(nome)) persistExtraCat([...extraCategories, nome]); },
               elimina: nome => { persistExtraCat(extraCategories.filter(c => c !== nome)); if (menuCategory === nome) setMenuCategory(null); },

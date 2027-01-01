@@ -1,7 +1,7 @@
 import type { Product } from '../types/entities';
 import { staffAuthHeaders } from './supabase';
 import { newUniqueId } from './id';
-import { GRUPPI } from './categorieMenu';
+import { CUCINA_DEL_GIORNO, GRUPPI } from './categorieMenu';
 
 /** Un piatto letto dalla foto, come lo manda il server (admin-server/lavagnetta.js). */
 export interface PiattoLetto { nome: string; prezzo: number | null; nomeMenu: string; categoria: string; gruppo?: string; sicuro: boolean }
@@ -54,6 +54,10 @@ export function righeDaFoto(letti: PiattoLetto[], prodotti: Product[], categorie
     return { ...riga, accettata: riga.sicuro && rigaValida(riga) };
   });
 }
+
+/** I piatti di cucina disponibili che non sono tra quelli da tenere: con la foto di oggi si segnano esauriti. */
+export const nonScritti = (prodotti: Product[], tenuti: Set<string>) =>
+  prodotti.filter(p => CUCINA_DEL_GIORNO.includes(p.categoria) && p.disponibile && !tenuti.has(p.id));
 
 /** Rimpicciolisce la foto quanto serve: il server accetta fino a 1 MB, e un menu stampato fitto vuole più dettaglio possibile. Restituisce il JPEG in base64. */
 export async function preparaFoto(file: File): Promise<string> {

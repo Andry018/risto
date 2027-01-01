@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { prezzoRiga, righeDaFoto, rigaValida, type PiattoLetto } from '../lavagnetta';
+import { nonScritti, prezzoRiga, righeDaFoto, rigaValida, type PiattoLetto } from '../lavagnetta';
 import type { Product } from '../../types/entities';
 
 const p = (id: string, nome: string, prezzo: number, categoria = 'Primi'): Product => ({ id, nome, prezzo, categoria, disponibile: false, ingredienti: [] });
@@ -31,5 +31,13 @@ describe('righeDaFoto', () => {
   });
   it('prezzi scritti a mano', () => {
     expect(['12', '12,5', '12.50', '', 'abc', '12,555', '1e3'].map(prezzo => prezzoRiga({ prezzo }))).toEqual([12, 12.5, 12.5, NaN, NaN, NaN, NaN]);
+  });
+});
+
+describe('nonScritti', () => {
+  it('solo piatti di cucina disponibili e non accettati: mai pizze, fritti, dolci e bevande', () => {
+    const acceso = (id: string, categoria: string): Product => ({ ...p(id, id, 5, categoria), disponibile: true });
+    const menu = [acceso('a', 'Antipasti'), acceso('b', 'Primi'), acceso('c', 'Secondi'), acceso('d', 'Contorni'), acceso('e', 'Pizze Rosse'), acceso('f', 'Fritti'), acceso('g', 'Dolci'), acceso('h', 'Bevande'), p('i', 'i', 5, 'Primi')];
+    expect(nonScritti(menu, new Set(['b'])).map(x => x.id)).toEqual(['a', 'c', 'd']);
   });
 });

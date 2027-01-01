@@ -15,6 +15,18 @@ interface ChangeEntry {
 
 const CHANGELOG: ChangeEntry[] = [
   {
+    version: '2.14.0',
+    date: '2027-01-01',
+    type: 'improvement',
+    title: 'Menu del giorno più veloce',
+    description: '"Tutto esaurito" non tocca più le pizze, e la foto del menu può spegnere i piatti che non ci sono',
+    details: [
+      '"Tutto esaurito" vale solo per antipasti, primi, secondi e contorni',
+      'Dopo la foto del menu puoi segnare esauriti in un colpo gli altri piatti di cucina',
+      'File Manager: si caricano file fino a 22 MB, prima si fermava a 100 KB',
+    ],
+  },
+  {
     version: '2.13.0',
     date: '2027-01-01',
     type: 'improvement',
