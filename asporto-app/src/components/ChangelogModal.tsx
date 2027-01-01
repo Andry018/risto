@@ -23,6 +23,7 @@ const CHANGELOG: ChangeEntry[] = [
     details: [
       'Vale quando si prende l\'ordine da telefono, cassa e asporto, nelle aggiunte e in Cucina',
       'Accenti, maiuscole e ordine delle parole non contano',
+      'Telefono: la barra di ricerca è in basso, sopra la tastiera. La X svuota, e toccata di nuovo chiude',
       'Il tondo con il punto interrogativo, in alto su telefono e tablet, apre la guida',
       '"Foto del menu" (prima "Foto lavagnetta") legge anche il menu di carta, bevande comprese',
     ],
