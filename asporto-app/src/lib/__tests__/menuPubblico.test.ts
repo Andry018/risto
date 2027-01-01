@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Product } from '../../types/entities';
-import { categorieDelMenu, gruppiDellaCategoria, nomeTavolo } from '../menuPubblico';
+import { cercaNelMenu, categorieDelMenu, sezioniDelMenu, gruppiDellaCategoria, nomeTavolo } from '../menuPubblico';
 
 const piatto = (nome: string, categoria: string, sottocategoria?: string, ingredienti: string[] = []) =>
   ({ id: nome, nome, categoria, sottocategoria, ingredienti, prezzo: 5, disponibile: true }) as Product;
@@ -36,6 +36,16 @@ describe('menu dei clienti', () => {
 
   it('senza gruppi resta un elenco solo', () => {
     expect(nomi(gruppiDellaCategoria([piatto('Carbonara', 'Primi', '')]))).toEqual(['']);
+  });
+
+  it('la ricerca perdona gli errori di battitura, ma non mostra le righe della cassa', () => {
+    expect(cercaNelMenu(prodotti, 'margerita')[0].piatti[0].nome).toBe('Margherita');
+    expect(cercaNelMenu(prodotti, 'coperta')).toEqual([]);
+  });
+
+  it('ogni categoria finisce in una sezione, anche quelle nuove', () => {
+    const s = sezioniDelMenu(prodotti);
+    expect([nomi(s.pizze), nomi(s.bibite), nomi(s.cucina), nomi(s.altro)]).toEqual([['Pizze Rosse'], ['Bevande'], ['Primi', 'Contorni'], ['Natale']]);
   });
 
   it('non ripete la parola Tavolo presa dal QR', () => {

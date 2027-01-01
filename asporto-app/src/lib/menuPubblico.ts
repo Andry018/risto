@@ -1,4 +1,6 @@
 import type { Product } from '../types/entities';
+import { cercaPerNome } from './cerca';
+import { CUCINA_DEL_GIORNO } from './categorieMenu';
 
 /** Ordine delle categorie nel menu dei clienti (lo stesso di menu-lite.html). Quelle non elencate vanno in fondo. */
 const ORDINE = ['Antipasti', 'Fritti', 'Primi', 'Secondi', 'Contorni', 'Pizze Rosse', 'Pizze Bianche', 'Pizze Speciali', 'Dolci', 'Caffè e Liquori', 'Bevande'];
@@ -28,6 +30,25 @@ export function categorieDelMenu(prodotti: Product[], cerca = ''): GruppoMenu[] 
     || !!p.categoria?.toLowerCase().includes(q)));
   return raggruppa(visibili, p => p.categoria || 'Altro')
     .sort((a, b) => posto(a.nome) - posto(b.nome) || a.nome.localeCompare(b.nome, 'it'));
+}
+
+/** Come `categorieDelMenu`, ma se non trova niente prova con i nomi somiglianti ("margerita"). */
+export function cercaNelMenu(prodotti: Product[], cerca: string): GruppoMenu[] {
+  const esatti = categorieDelMenu(prodotti, cerca);
+  return esatti.length > 0 ? esatti : categorieDelMenu(cercaPerNome(prodotti, cerca).trovate);
+}
+
+export type SezioneId = 'pizze' | 'fritti' | 'bibite' | 'cucina' | 'dolci' | 'altro';
+const SEZIONE: Record<string, SezioneId> = {
+  ...Object.fromEntries(CUCINA_DEL_GIORNO.map(c => [c, 'cucina' as const])),
+  'Pizze Rosse': 'pizze', 'Pizze Bianche': 'pizze', 'Pizze Speciali': 'pizze', 'Fritti': 'fritti', 'Bevande': 'bibite', 'Dolci': 'dolci', 'Caffè e Liquori': 'dolci',
+};
+
+/** Le sezioni della pagina: pizze e bibite davanti, la cucina con il suo avviso, il resto dopo. */
+export function sezioniDelMenu(prodotti: Product[]): Record<SezioneId, GruppoMenu[]> {
+  const sezioni: Record<SezioneId, GruppoMenu[]> = { pizze: [], fritti: [], bibite: [], cucina: [], dolci: [], altro: [] };
+  for (const g of categorieDelMenu(prodotti)) sezioni[SEZIONE[g.nome] ?? (g.nome.startsWith('Pizz') ? 'pizze' : 'altro')].push(g);
+  return sezioni;
 }
 
 /** I gruppi dentro una categoria (Acqua, Bibite…). I vini della casa sono divisi in rossi e bianchi. Nome vuoto = nessun titolo. */

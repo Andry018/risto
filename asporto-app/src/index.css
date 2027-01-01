@@ -1,7 +1,9 @@
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Libre+Baskerville:wght@700&display=swap');
 
 @theme {
+  /* La scritta del logo: solo per i titoli del menu dei clienti */
+  --font-insegna: 'Libre Baskerville', Georgia, serif;
   --color-charcoal: var(--c-charcoal);
   --color-surface: var(--c-surface);
   --color-surface-light: var(--c-surface-light);
