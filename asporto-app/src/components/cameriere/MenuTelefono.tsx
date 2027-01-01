@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronLeft, Minus, Pencil, Plus, Search, Send, X } from 'lucide-react';
 import type { CustomizedItem, Ingredient, Portata, Product, Tavolo } from '../../types/entities';
 import { raggruppaMenu } from '../../lib/categorieMenu';
+import { cercaPerNome } from '../../lib/cerca';
 import { calculateItemPrice } from '../../lib/priceUtils';
 import type { PendingSummary } from '../../lib/orderPending';
 import { btn, btnOro, euro } from '../sala/ui';
@@ -36,11 +37,12 @@ export default function MenuTelefono({ tavolo, products, ingredients, cart, pend
 
   const gruppi = useMemo(() => raggruppaMenu(disponibili), [disponibili]);
 
-  const testo = (cerca ?? '').trim().toLowerCase();
+  const testo = (cerca ?? '').trim();
+  const risultati = useMemo(() => cercaPerNome(disponibili, testo), [disponibili, testo]);
   // Se la categoria scelta sparisce (piatti esauriti) si torna a tutto il menu
   const attiva = gruppi.some(g => g.nome === scelta) ? scelta : null;
   const visibili = testo
-    ? [{ nome: 'Risultati', piatti: disponibili.filter(p => p.nome.toLowerCase().includes(testo)) }]
+    ? [{ nome: risultati.simili ? 'Forse cercavi' : 'Risultati', piatti: risultati.trovate }]
     : cerca === null && attiva ? gruppi.filter(g => g.nome === attiva) : gruppi;
 
   const nuovi = cart.filter(i => (pending.newQtyById.get(i.uniqueId) || 0) > 0 && i.categoria !== 'Servizio');
@@ -79,7 +81,7 @@ export default function MenuTelefono({ tavolo, products, ingredients, cart, pend
         </div>
         {visibili.map(g => (
           <section key={g.nome} className="shrink-0 flex flex-col gap-1.5">
-            {visibili.length > 1 && <h2 className="pt-1.5 text-[15px] font-bold text-gray-300">{g.nome}</h2>}
+            {(visibili.length > 1 || (testo && risultati.simili && g.piatti.length > 0)) && <h2 className="pt-1.5 text-[15px] font-bold text-gray-300">{g.nome}</h2>}
             {g.piatti.map(p => {
               const suoi = nuovi.filter(i => i.id === p.id && i.portata === uscita);
               const q = suoi.filter(semplice).reduce((s, i) => s + n(i), 0);

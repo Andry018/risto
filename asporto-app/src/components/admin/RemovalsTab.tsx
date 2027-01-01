@@ -1,5 +1,6 @@
 import { Salad } from 'lucide-react';
 import type { Ingredient } from '../../types/entities';
+import { cercaPerNome } from '../../lib/cerca';
 import { Vuoto } from '../gestione/Pezzi';
 import { CampoPrezzo, GRIGLIA, Riga, SearchField } from './kitchenUi';
 
@@ -13,8 +14,7 @@ export default function RemovalsTab({ ingredients, ingredientSearch, onIngredien
   onPriceBlur: (id: string, value: string) => void;
   canEditMenu: boolean;
 }) {
-  const cerca = ingredientSearch.trim().toLowerCase();
-  const lista = ingredients.filter(ing => ing.nome.toLowerCase().includes(cerca));
+  const lista = cercaPerNome(ingredients, ingredientSearch).trovate;
   return (
     <div className="flex flex-col gap-3">
       <p className="text-base text-gray-300">Quanto scende il prezzo se il cliente toglie l'ingrediente.</p>

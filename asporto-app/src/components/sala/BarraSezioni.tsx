@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BarChart3, FileText, Info, LogOut, Map as MapIcon, MessageCircle, Package, Receipt, Settings, ShieldCheck, Sun, Users, type LucideIcon } from 'lucide-react';
+import { BarChart3, CircleHelp, FileText, Info, LogOut, Map as MapIcon, MessageCircle, Package, Receipt, Settings, ShieldCheck, Sun, Users, type LucideIcon } from 'lucide-react';
 import PrinterStatusBadge from '../PrinterStatusBadge';
 import SyncStatusIndicator from '../SyncStatusIndicator';
 import ChangelogModal from '../ChangelogModal';
@@ -8,6 +8,8 @@ import { useConfirm } from '../ConfirmModal';
 import { useWaUnread } from '../../lib/whatsapp';
 import { staffLogout } from '../../lib/staffAuth';
 import { toLocalISODate } from '../../lib/dateUtils';
+import PulsanteGuida from '../PulsanteGuida';
+import { GUIDA } from '../../lib/guida';
 
 const SEZIONI = [
   { nome: 'Cassa', path: '/pos' },
@@ -79,9 +81,12 @@ export default function BarraSezioni({ now }: { now: Date }) {
               <button onClick={() => { setAperto(false); setNovita(true); }} className="min-h-12 px-3 rounded-2xl flex items-center gap-2.5 text-left text-[15px] font-semibold text-gray-200 active:bg-surface-light">
                 <Info size={18} className="text-gray-400" /> Novità
               </button>
+              <a href={GUIDA} target="_blank" rel="noopener noreferrer" onClick={() => setAperto(false)} className="min-h-12 px-3 rounded-2xl flex items-center gap-2.5 text-left text-[15px] font-semibold text-gray-200 active:bg-surface-light">
+                <CircleHelp size={18} className="text-gray-400" /> Guida
+              </a>
               <button
                 onClick={async () => { setAperto(false); if (await confirm({ title: 'Uscita', message: 'Uscire? Dovrai reinserire il PIN.' })) staffLogout(); }}
-                className="col-span-2 min-h-12 px-3 rounded-2xl flex items-center gap-2.5 text-left text-[15px] font-semibold text-rose-300 active:bg-surface-light"
+                className="min-h-12 px-3 rounded-2xl flex items-center gap-2.5 text-left text-[15px] font-semibold text-rose-300 active:bg-surface-light"
               >
                 <LogOut size={18} /> Esci
               </button>
@@ -90,6 +95,8 @@ export default function BarraSezioni({ now }: { now: Date }) {
         </div>
       </nav>
       <div className="ml-auto flex items-center gap-3 shrink-0">
+        {/* In verticale non c'è spazio: resta la voce in Altro */}
+        <span className="hidden lg:block"><PulsanteGuida /></span>
         <PrinterStatusBadge />
         <SyncStatusIndicator />
         <span className="text-xl lg:text-2xl font-bold text-white tabular-nums">{now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</span>

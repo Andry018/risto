@@ -13,6 +13,7 @@ import { useToast } from './Toast';
 import { newUniqueId } from '../lib/id';
 import { ChevronLeft, Minus, Pencil, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
 import { raggruppaMenu } from '../lib/categorieMenu';
+import { cercaPerNome } from '../lib/cerca';
 import { carrelloPerOrdine, piattoDisponibile } from '../lib/comandaCassa';
 import { coloreCategoria } from './cameriere/stile';
 import { dettagliPiatto } from './cameriere/dettagli';
@@ -219,10 +220,11 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
 
   // Coperto/servizio ed extra non servono all'asporto
   const gruppi = raggruppaMenu(products.filter(p => p.categoria !== 'Servizio' && p.categoria !== 'EXTRA'));
-  const cerca = searchQuery.trim().toLowerCase();
+  const cerca = searchQuery.trim();
+  const trovati = new Set(cercaPerNome(gruppi.flatMap(g => g.piatti), cerca).trovate);
   const visibili = gruppi
     .filter(g => cerca || !activeCategory || g.nome === activeCategory)
-    .map(g => ({ ...g, piatti: cerca ? g.piatti.filter(p => p.nome.toLowerCase().includes(cerca)) : g.piatti }))
+    .map(g => ({ ...g, piatti: g.piatti.filter(p => trovati.has(p)) }))
     .filter(g => g.piatti.length > 0)
     // Le bevande si dividono per sottocategoria
     .flatMap(g => (g.nome !== 'Bevande' ? [g] : [...new Set(g.piatti.map(p => p.sottocategoria || 'Altre bevande'))].map(s => ({ nome: s, piatti: g.piatti.filter(p => (p.sottocategoria || 'Altre bevande') === s) }))));

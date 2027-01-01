@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Camera, Check, ImagePlus, Loader2 } from 'lucide-react';
 import type { Product } from '../../types/entities';
 import { categorieDeiPiatti, leggiFoto, piattiDelMenu, preparaFoto, prezzoRiga, rigaValida, righeDaFoto, type RigaLavagnetta } from '../../lib/lavagnetta';
+import { GRUPPI } from '../../lib/categorieMenu';
 import Foglio from '../cameriere/Foglio';
 import { Campo } from '../gestione/Pezzi';
 import { campo, riquadro } from '../gestione/stile';
@@ -46,11 +47,19 @@ function Riga({ riga, menu, categorie, onCambia }: {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Campo nome="Nome"><input type="text" value={riga.nome} onChange={e => onCambia({ nome: e.target.value })} className={campo} /></Campo>
           <Campo nome="Categoria">
-            <select value={riga.categoria} onChange={e => onCambia({ categoria: e.target.value })} className={campo}>
+            <select value={riga.categoria} onChange={e => onCambia({ categoria: e.target.value, gruppo: '' })} className={campo}>
               <option value="">Scegli</option>
               {categorie.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </Campo>
+          {GRUPPI[riga.categoria] && (
+            <Campo nome="Gruppo">
+              <select value={riga.gruppo} onChange={e => onCambia({ gruppo: e.target.value })} className={campo}>
+                <option value="">Nessuno</option>
+                {GRUPPI[riga.categoria].map(g => <option key={g} value={g}>{g}</option>)}
+              </select>
+            </Campo>
+          )}
         </div>
       )}
     </li>
@@ -69,7 +78,7 @@ function SceltaFoto({ nome, icona, scatta, className, onFoto }: { nome: string; 
   );
 }
 
-/** Foto della lavagnetta: legge piatti e prezzi, si controllano uno a uno, e solo gli accettati vanno nel menu. */
+/** Foto della lavagnetta o del menu di carta: legge piatti e prezzi, si controllano uno a uno, e solo gli accettati vanno nel menu. */
 export default function FotoLavagnetta({ products, allCategories, onSalva, onChiudi }: {
   products: Product[]; allCategories: string[];
   /** Salva le righe e restituisce gli id di quelle riuscite. */
@@ -117,7 +126,7 @@ export default function FotoLavagnetta({ products, allCategories, onSalva, onChi
 
   return (
     <Foglio
-      titolo="Foto della lavagnetta" sotto={righe ? `${righe.length} piatti letti, ${accettate.length} accettati` : undefined}
+      titolo="Foto del menu" sotto={righe ? `${righe.length} piatti letti, ${accettate.length} accettati` : undefined}
       onChiudi={attesa === 'salvo' ? undefined : onChiudi} centrato largo fermo
       piede={righe ? (
         <button onClick={() => void salva()} disabled={!!attesa || accettate.length === 0} className={`${btnOro} flex-1 h-14 text-lg`}>
@@ -127,7 +136,7 @@ export default function FotoLavagnetta({ products, allCategories, onSalva, onChi
     >
       {!righe && !attesa && (
         <>
-          <p className="text-base text-gray-300">Inquadra tutta la lavagnetta, dritta e con buona luce. Leggo piatti e prezzi, poi li controlli tu: finché non accetti non cambia niente.</p>
+          <p className="text-base text-gray-300">Inquadra la lavagnetta o il menu di carta, dritto e con buona luce. Se ha più pagine, una foto per pagina. Leggo piatti, bevande e prezzi, poi li controlli tu: finché non accetti non cambia niente.</p>
           <div className="flex flex-wrap gap-2.5">
             <SceltaFoto nome="Scatta la foto" icona={<Camera size={20} />} scatta className={btnOro} onFoto={f => void leggi(f)} />
             <SceltaFoto nome="Scegli una foto" icona={<ImagePlus size={20} />} className={btn} onFoto={f => void leggi(f)} />
@@ -135,11 +144,11 @@ export default function FotoLavagnetta({ products, allCategories, onSalva, onChi
         </>
       )}
       {errore && <p role="alert" className="p-3.5 rounded-2xl bg-[#4A1717] text-base font-semibold text-[#FCA5A5]">{errore}</p>}
-      {attesa === 'leggo' && <p role="status" className="py-4 flex items-center justify-center gap-3 text-base text-gray-200"><Loader2 size={22} className="animate-spin" /> Leggo la lavagnetta…</p>}
-      {foto && <img src={foto} alt="Lavagnetta fotografata" className="w-full max-h-[45dvh] shrink-0 object-contain rounded-2xl bg-charcoal" />}
+      {attesa === 'leggo' && <p role="status" className="py-4 flex items-center justify-center gap-3 text-base text-gray-200"><Loader2 size={22} className="animate-spin" /> Leggo la foto…</p>}
+      {foto && <img src={foto} alt="Menu fotografato" className="w-full max-h-[45dvh] shrink-0 object-contain rounded-2xl bg-charcoal" />}
       {righe && (
         <>
-          <p className="text-[15px] text-gray-300">I piatti accettati diventano disponibili con il prezzo della lavagnetta. Gli altri piatti del menu restano come sono.</p>
+          <p className="text-[15px] text-gray-300">I piatti accettati diventano disponibili con il prezzo della foto. Gli altri piatti del menu restano come sono.</p>
           <ul className="flex flex-col gap-3">{righe.map(r => <Riga key={r.id} riga={r} menu={menu} categorie={categorie} onCambia={patch => cambia(r.id, patch)} />)}</ul>
         </>
       )}

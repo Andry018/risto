@@ -15,6 +15,19 @@ interface ChangeEntry {
 
 const CHANGELOG: ChangeEntry[] = [
   {
+    version: '2.13.0',
+    date: '2027-01-01',
+    type: 'improvement',
+    title: 'Ricerca che capisce gli errori di battitura',
+    description: 'Scrivendo "mozarela" o "parmigano" si trova lo stesso il piatto o l\'aggiunta',
+    details: [
+      'Vale quando si prende l\'ordine da telefono, cassa e asporto, nelle aggiunte e in Cucina',
+      'Accenti, maiuscole e ordine delle parole non contano',
+      'Il tondo con il punto interrogativo, in alto su telefono e tablet, apre la guida',
+      '"Foto del menu" (prima "Foto lavagnetta") legge anche il menu di carta, bevande comprese',
+    ],
+  },
+  {
     version: '2.12.0',
     date: '2027-01-01',
     type: 'feature',

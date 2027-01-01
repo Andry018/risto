@@ -1,3 +1,4 @@
+import { cercaPerNome } from './cerca';
 import { COPERTO } from './coperti';
 import type { CustomizedItem, Ingredient, Order, OrderCarrelloItem, Product } from '../types/entities';
 import { newUniqueId } from './id';
@@ -107,8 +108,5 @@ export function categorieMenu(products: Product[]): CategoriaMenu[] {
 /** I prodotti da mostrare nella griglia: categoria scelta, testo cercato, solo disponibili. */
 export function filtraProdotti(products: Product[], ingredients: Ingredient[], categoria: string | null, cerca: string): Product[] {
   const match = categoria ? CATEGORIE.find(d => d.label === categoria)?.match ?? [categoria] : null;
-  return products.filter(p =>
-    (!match || match.includes(p.categoria))
-    && (!cerca || p.nome.toLowerCase().includes(cerca.toLowerCase()))
-    && piattoDisponibile(p, ingredients));
+  return cercaPerNome(products.filter(p => (!match || match.includes(p.categoria)) && piattoDisponibile(p, ingredients)), cerca).trovate;
 }

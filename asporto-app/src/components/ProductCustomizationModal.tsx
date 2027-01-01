@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Product, Ingredient, CustomizedItem } from '../types/entities';
+import { cercaPerNome } from '../lib/cerca';
 import { calculateItemPrice } from '../lib/priceUtils';
 import { applyGlutenFreePrice, isGlutenFreeRow } from '../lib/glutenFree';
 import { getVariantsForCategory } from '../lib/productVariants';
@@ -135,8 +136,8 @@ function Finestra({ piatto, ingredients, products, variant = 'desktop', inCarrel
     setLocalItem({ ...localItem, addedIngredients: arr });
   };
 
-  const pizze = (products ?? []).filter(p => p.categoria.startsWith('Pizze') && p.disponibile && p.id !== localItem.id && p.nome.toLowerCase().includes(duettoSearch.toLowerCase()));
-  const aggiunte = ingredients.filter(i => i.disponibile && i.nome.toLowerCase().includes(ingSearch.toLowerCase()));
+  const pizze = cercaPerNome((products ?? []).filter(p => p.categoria.startsWith('Pizze') && p.disponibile && p.id !== localItem.id), duettoSearch).trovate;
+  const aggiunte = cercaPerNome(ingredients.filter(i => i.disponibile), ingSearch).trovate;
 
   const scelte = (
     <>

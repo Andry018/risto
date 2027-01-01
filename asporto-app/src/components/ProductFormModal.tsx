@@ -1,18 +1,13 @@
 import { useState } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { ALLERGEN_META, type Product } from '../types/entities';
+import { GRUPPI } from '../lib/categorieMenu';
 import { supabase } from '../lib/supabase';
 import { useToast } from './Toast';
 import Foglio from './cameriere/Foglio';
 import { Campo } from './gestione/Pezzi';
 import { btnElimina, campo, scelta } from './gestione/stile';
 import { btn, btnOro } from './sala/ui';
-
-/** Le categorie divise in gruppi: qui al posto degli ingredienti si sceglie il gruppo. */
-const GRUPPI: Record<string, string[]> = {
-  'Bevande': ['Acqua', 'Bibite', 'Vini della Casa', 'Birra alla Spina', 'Birra in Vetro', 'Senza Glutine', 'Analcolica', 'Vini Bottiglia'],
-  'Caffè e Liquori': ['Caffè', 'Amari e Liquori'],
-};
 
 /** Nuovo piatto, o modifica di uno che c'è già (allora si può anche eliminare). */
 export default function ProductFormModal({ piatto, allCategories, onSalva, onElimina, onChiudi }: {

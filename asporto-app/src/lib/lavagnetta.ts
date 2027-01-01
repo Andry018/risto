@@ -1,9 +1,10 @@
 import type { Product } from '../types/entities';
 import { staffAuthHeaders } from './supabase';
 import { newUniqueId } from './id';
+import { GRUPPI } from './categorieMenu';
 
 /** Un piatto letto dalla foto, come lo manda il server (admin-server/lavagnetta.js). */
-export interface PiattoLetto { nome: string; prezzo: number | null; nomeMenu: string; categoria: string; sicuro: boolean }
+export interface PiattoLetto { nome: string; prezzo: number | null; nomeMenu: string; categoria: string; gruppo?: string; sicuro: boolean }
 
 /** Una riga da controllare prima di salvare. */
 export interface RigaLavagnetta {
@@ -13,6 +14,8 @@ export interface RigaLavagnetta {
   nome: string;
   prezzo: string;
   categoria: string;
+  /** solo per bevande e liquori: Acqua, Bibite… */
+  gruppo: string;
   /** piatto del menu a cui corrisponde; '' = piatto nuovo */
   prodottoId: string;
   sicuro: boolean;
@@ -43,6 +46,7 @@ export function righeDaFoto(letti: PiattoLetto[], prodotti: Product[], categorie
       nome: l.nome,
       prezzo: l.prezzo !== null ? scritto(l.prezzo) : piatto && piatto.prezzo > 0 ? scritto(piatto.prezzo) : '',
       categoria: categorie.includes(l.categoria) ? l.categoria : '',
+      gruppo: GRUPPI[l.categoria]?.includes(l.gruppo ?? '') ? l.gruppo! : '',
       prodottoId: piatto?.id ?? '',
       sicuro: l.sicuro && !doppio,
       accettata: false,
@@ -51,11 +55,11 @@ export function righeDaFoto(letti: PiattoLetto[], prodotti: Product[], categorie
   });
 }
 
-/** Rimpicciolisce la foto: bastano 1600 px per leggere, e il server accetta fino a 1 MB. Restituisce il JPEG in base64. */
+/** Rimpicciolisce la foto quanto serve: il server accetta fino a 1 MB, e un menu stampato fitto vuole più dettaglio possibile. Restituisce il JPEG in base64. */
 export async function preparaFoto(file: File): Promise<string> {
   const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
   const tela = document.createElement('canvas');
-  for (const [lato, qualita] of [[1600, 0.82], [1600, 0.6], [1200, 0.6]]) {
+  for (const [lato, qualita] of [[2400, 0.8], [2000, 0.75], [1600, 0.7], [1200, 0.6]]) {
     const scala = Math.min(1, lato / Math.max(img.width, img.height));
     tela.width = Math.round(img.width * scala);
     tela.height = Math.round(img.height * scala);
@@ -72,7 +76,7 @@ export async function leggiFoto(foto: string, prodotti: Product[], categorie: st
     res = await fetch('/admin/api/lavagnetta', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...staffAuthHeaders() },
-      body: JSON.stringify({ foto, menu: piattiDelMenu(prodotti).map(p => p.nome.trim()), categorie }),
+      body: JSON.stringify({ foto, menu: piattiDelMenu(prodotti).map(p => p.nome.trim()), categorie, gruppi: GRUPPI }),
     });
   } catch { throw new Error('Non c\'è rete. Riprova.'); }
   if (res.status === 401) throw new Error('Serve il PIN di un responsabile: esci e rientra.');

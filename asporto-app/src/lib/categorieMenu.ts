@@ -24,3 +24,9 @@ export function raggruppaMenu(piatti: Product[]): { nome: string; piatti: Produc
   }
   return [...per.entries()].map(([nome, lista]) => ({ nome, piatti: lista })).sort((a, b) => posto(a.nome) - posto(b.nome) || a.nome.localeCompare(b.nome));
 }
+
+/** Le categorie divise in gruppi. */
+export const GRUPPI: Record<string, string[]> = {
+  'Bevande': ['Acqua', 'Bibite', 'Vini della Casa', 'Birra alla Spina', 'Birra in Vetro', 'Senza Glutine', 'Analcolica', 'Vini Bottiglia'],
+  'Caffè e Liquori': ['Caffè', 'Amari e Liquori'],
+};

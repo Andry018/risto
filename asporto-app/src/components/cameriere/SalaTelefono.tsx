@@ -6,6 +6,7 @@ import { ATTENTION_MINUTES, durataBreve, minutiDa, nomeCorto } from '../../lib/t
 import { confirmedFor, pickReservation } from '../../lib/tableReservations';
 import SyncStatusIndicator from '../SyncStatusIndicator';
 import { euro } from '../sala/ui';
+import PulsanteGuida from '../PulsanteGuida';
 
 /** Quello che serve sapere del conto aperto senza entrare nel tavolo */
 export interface ContoTavolo { piatti: number; totale: number; pagato: number }
@@ -60,6 +61,7 @@ export default function SalaTelefono({ tavoli, sala, conti, bozze, apertura, pre
     <>
       <header className="shrink-0 px-4 pt-3.5 pb-3 flex items-center gap-3">
         <h1 className="text-[26px] font-bold leading-tight">Sala<span className="block text-sm font-medium text-gold">Il Girasole</span></h1>
+        <PulsanteGuida />
         <div className="ml-auto text-right">
           <span className="block text-2xl font-bold leading-tight tabular-nums">{adesso.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}</span>
           <span className="flex items-center justify-end gap-2 text-sm text-gray-300"><SyncStatusIndicator />{stampante}</span>

@@ -36,7 +36,7 @@ test('pulisce i piatti letti', () => {
     { nome: '', prezzo: 1 }, null,
   ] }));
   assert.equal(r.length, 3);
-  assert.deepEqual(r[0], { nome: 'Parmigiana', prezzo: 8, nomeMenu: 'Parmigiana', categoria: 'Antipasti', sicuro: true });
+  assert.deepEqual(r[0], { nome: 'Parmigiana', prezzo: 8, nomeMenu: 'Parmigiana', categoria: 'Antipasti', gruppo: '', sicuro: true });
   assert.deepEqual([r[1].prezzo, r[1].sicuro, r[2].prezzo, r[2].nomeMenu], [null, false, null, '']);
   assert.throws(() => interpreta({ candidates: [{ finishReason: 'MAX_TOKENS' }] }), { status: 502 });
 });

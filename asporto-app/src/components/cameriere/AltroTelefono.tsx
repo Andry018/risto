@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { BarChart3, CalendarClock, ChefHat, Info, LogOut, Package, Receipt, Settings, ShieldCheck, ShoppingBag } from 'lucide-react';
 import type { StaffUser } from '../../lib/staffAuth';
+import PulsanteGuida from '../PulsanteGuida';
 
 interface Riquadro { nome: string; info: string; icona: ReactNode; stile: string; vai: () => void }
 
@@ -28,9 +29,12 @@ export default function AltroTelefono({ user, turno, inCoda, onTurno, onConti, o
   ];
   return (
     <>
-      <header className="shrink-0 px-4 pt-4 pb-3.5">
-        <h1 className="text-[26px] font-bold leading-tight">{user ? `Ciao, ${user.name}` : 'Altro'}</h1>
-        <p className="text-[15px] font-medium text-gold">Turno: {turno.toLowerCase()}{inCoda > 0 ? `, ${inCoda} ${inCoda === 1 ? 'modifica' : 'modifiche'} in attesa di rete` : ''}</p>
+      <header className="shrink-0 px-4 pt-4 pb-3.5 flex items-center gap-3">
+        <div className="flex-1 min-w-0">
+          <h1 className="text-[26px] font-bold leading-tight">{user ? `Ciao, ${user.name}` : 'Altro'}</h1>
+          <p className="text-[15px] font-medium text-gold">Turno: {turno.toLowerCase()}{inCoda > 0 ? `, ${inCoda} ${inCoda === 1 ? 'modifica' : 'modifiche'} in attesa di rete` : ''}</p>
+        </div>
+        <PulsanteGuida />
       </header>
       <main data-scorre className="flex-1 min-h-0 overflow-y-auto px-4 pb-4">
         <div className="grid grid-cols-2 gap-2.5">

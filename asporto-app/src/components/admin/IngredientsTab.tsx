@@ -1,5 +1,6 @@
 import { Plus, Salad } from 'lucide-react';
 import type { Ingredient } from '../../types/entities';
+import { cercaPerNome } from '../../lib/cerca';
 import { Vuoto } from '../gestione/Pezzi';
 import { btnOro } from '../sala/ui';
 import { AvailabilitySwitch, CampoPrezzo, GRIGLIA, Riga, SearchField } from './kitchenUi';
@@ -19,8 +20,7 @@ export default function IngredientsTab({
   onPriceChange: (id: string, value: string) => void;
   onPriceBlur: (id: string, value: string) => void;
 }) {
-  const cerca = ingredientSearch.trim().toLowerCase();
-  const lista = ingredients.filter(ing => ing.nome.toLowerCase().includes(cerca));
+  const lista = cercaPerNome(ingredients, ingredientSearch).trovate;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2.5">

@@ -217,7 +217,7 @@ export default function AdminView({ onNavigateHome }: AdminViewProps = {}) {
       const prezzo = prezzoRiga(r);
       const { data, error } = r.prodottoId
         ? await sb.from('prodotti').update({ prezzo, disponibile: true }).eq('id', r.prodottoId).select('id')
-        : await sb.from('prodotti').upsert({ id: r.id, nome: r.nome.trim(), prezzo, categoria: r.categoria, sottocategoria: '', disponibile: true, ingredienti: [] }).select('id');
+        : await sb.from('prodotti').upsert({ id: r.id, nome: r.nome.trim(), prezzo, categoria: r.categoria, sottocategoria: r.gruppo, disponibile: true, ingredienti: [] }).select('id');
       if (!error && data?.length) fatte.push(r.id);
     }
     await fetchProducts();
