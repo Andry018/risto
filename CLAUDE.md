@@ -83,6 +83,8 @@ Lingua del progetto: **italiano** (UI, commenti, commit).
   Niente secret condivisi da copiare sui dispositivi.
 - **Foto lavagnetta** (`admin-server/lavagnetta.js`, `admin/FotoLavagnetta.tsx`): Gemini legge piatti e prezzi, chiave in `admin-server/ai.env` (Pannello Sistema), mai nel client.
   La lettura non salva niente: nel menu va solo ciò che l'operatore accetta.
+- **Foto dei bigliettini** (`admin-server/biglietti.js`, `asporto/*`, `src/lib/biglietti.ts`): riempie `TakeawayTabletView`, i prezzi vengono sempre dal menu. Ogni dubbio
+  blocca il salvataggio finché non è confermato. `/api/biglietti` è l'unica rotta di admin-server aperta anche ai camerieri. La chiamata a Gemini è in `gemini.js`.
 - Non modificare `.env`, keystore o `package-lock.json` a mano (bloccato da `.claude/hooks/protect-files.js`).
 
 ## Hardware / contesto

@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react';
 import { Camera, Check, ImagePlus, Loader2 } from 'lucide-react';
 import type { Product } from '../../types/entities';
-import { categorieDeiPiatti, leggiFoto, nonScritti, piattiDelMenu, preparaFoto, prezzoRiga, rigaValida, righeDaFoto, type RigaLavagnetta } from '../../lib/lavagnetta';
+import { categorieDeiPiatti, leggiFoto, nonScritti, piattiDelMenu, prezzoRiga, rigaValida, righeDaFoto, type RigaLavagnetta } from '../../lib/lavagnetta';
+import { preparaFoto } from '../../lib/fotoAi';
 import { GRUPPI } from '../../lib/categorieMenu';
 import Foglio from '../cameriere/Foglio';
 import { Campo } from '../gestione/Pezzi';
+import SceltaFoto from '../gestione/SceltaFoto';
 import { campo, riquadro } from '../gestione/stile';
 import { btn, btnOro, euro } from '../sala/ui';
 
@@ -63,18 +65,6 @@ function Riga({ riga, menu, categorie, onCambia }: {
         </div>
       )}
     </li>
-  );
-}
-
-function SceltaFoto({ nome, icona, scatta, className, onFoto }: { nome: string; icona: React.ReactNode; scatta?: boolean; className: string; onFoto: (f: File) => void }) {
-  return (
-    <label className={`${className} h-14 px-5 flex-1 flex items-center justify-center gap-2 cursor-pointer text-base`}>
-      {icona} {nome}
-      <input
-        type="file" accept="image/*" capture={scatta ? 'environment' : undefined} className="hidden"
-        onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFoto(f); }}
-      />
-    </label>
   );
 }
 

@@ -18,14 +18,12 @@ const AUTOPULL_SCRIPT = IS_WIN ? path.join(BASE, 'autopull.bat')              : 
 // Token dello staff (PIN di un amministratore nel gestionale): niente più ADMIN_SECRET da copiare.
 const { staffFromRequest, isConfigured: staffAuthConfigured } = require(path.join(__dirname, '..', 'shared', 'staff-token.js'));
 
-const { leggiLavagnetta, ENV_VUOTO: AI_ENV_VUOTO } = require('./lavagnetta.js');
+const { ENV_VUOTO: AI_ENV_VUOTO } = require('./gemini.js');
+const { leggiLavagnetta } = require('./lavagnetta.js');
+const { leggiBiglietti } = require('./biglietti.js');
 
-function authenticate(req) {
-  return staffFromRequest(req, ['admin']) !== null;
-}
-
-function requireAuth(req, res) {
-  if (!authenticate(req)) {
+function requireAuth(req, res, ruoli = ['admin']) {
+  if (staffFromRequest(req, ruoli) === null) {
     res.writeHead(401, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: false, error: 'Accesso negato' }));
     return false;
@@ -143,6 +141,18 @@ async function router(req, res) {
   // Non c'e' piu' una UI propria: il frontend e' la pagina "Pannello Sistema"
   // dentro la webapp (vedi src/components/SystemPanelView.tsx), che chiama
   // solo queste API JSON.
+  // POST /api/biglietti  { foto: base64 jpeg, menu: [nomi], aggiunte: [nomi] } → asporti letti dai bigliettini, niente viene salvato
+  // L'unica rotta aperta anche ai camerieri: gli asporti li prendono pure loro.
+  if (method === 'POST' && pathname === '/api/biglietti') {
+    if (!requireAuth(req, res, ['admin', 'waiter'])) return;
+    try {
+      const body = await readBody(req, 1_000_000);
+      return json(res, 200, { ok: true, biglietti: await leggiBiglietti(body, { file: EDITABLE_FILES['ai-env'] }) });
+    } catch (e) {
+      return json(res, e.status || 500, { ok: false, error: e.status ? e.message : 'Errore nella lettura della foto' });
+    }
+  }
+
   // ── API routes (auth required) ────────────────
   if (!requireAuth(req, res)) return;
 

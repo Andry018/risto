@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getCurrentUser, getDefaultRouteForRole } from '../lib/staffAuth';
 import { supabase, IS_DEMO_MODE } from '../lib/supabase';
-import type { Product, Ingredient, CustomizedItem } from '../types/entities';
+import type { Product, Ingredient, CustomizedItem, Order } from '../types/entities';
 import { MOCK_PRODUCTS, MOCK_INGREDIENTS } from '../lib/MockData';
 import { calculateItemPrice, roundCents } from '../lib/priceUtils';
 import { syncManager } from '../lib/OfflineSync';
@@ -11,7 +11,7 @@ import { getPrintAgentUrl, getPrinterIp, getPrinterPort } from '../lib/printConf
 import { useConfirm } from './ConfirmModal';
 import { useToast } from './Toast';
 import { newUniqueId } from '../lib/id';
-import { ChevronLeft, Minus, Pencil, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
+import { Camera, ChevronLeft, Minus, Pencil, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
 import { raggruppaMenu } from '../lib/categorieMenu';
 import { cercaPerNome } from '../lib/cerca';
 import { useTastiera } from '../lib/useTastiera';
@@ -19,9 +19,13 @@ import { carrelloPerOrdine, piattoDisponibile } from '../lib/comandaCassa';
 import { coloreCategoria } from './cameriere/stile';
 import { dettagliPiatto } from './cameriere/dettagli';
 import BarraRicerca from './cameriere/BarraRicerca';
+import { ControlloPiatto, TestaBiglietto } from './asporto/ControlloBiglietto';
+import FotoBiglietto from './asporto/FotoBiglietto';
+import { useBiglietti } from './asporto/useBiglietti';
+import { conAllergie } from '../lib/biglietti';
 import { Campo, Testata, Vuoto } from './gestione/Pezzi';
 import { btnElimina, btnTesta, campo } from './gestione/stile';
-import { btnOro, euro } from './sala/ui';
+import { btn, btnOro, euro } from './sala/ui';
 import ProductCustomizationModal from './ProductCustomizationModal';
 
 /** Orari rapidi: tra 15/20/30/45 minuti, arrotondati ai 5 minuti. */
@@ -30,6 +34,12 @@ const orariRapidi = () => [15, 20, 30, 45].map(min => {
   d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0);
   return { min, time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` };
 });
+
+/** Un asporto ancora aperto con lo stesso nome: lo stesso bigliettino può passare da due persone. Senza rete si guarda solo la coda. */
+async function giaSalvato(nome: string): Promise<Order | undefined> {
+  const res = await supabase?.from('ordini').select('*').eq('status', 'IN_ATTESA').eq('tipo', 'asporto').eq('nome_cliente', nome).abortSignal(AbortSignal.timeout(4000));
+  return syncManager.overlay([], (res?.data ?? []) as Order[]).ordini.find(o => o.tipo === 'asporto' && o.nome_cliente === nome);
+}
 
 /** `onChiudi`: aperta dal telefono del cameriere sopra la sala, che resta com'è (bozze comprese). */
 export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void }) {
@@ -62,6 +72,13 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
   // Modals state
   const [editingItem, setEditingItem] = useState<CustomizedItem | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [fotoAperta, setFotoAperta] = useState(false);
+  const [allergie, setAllergie] = useState('');
+  const foto = useBiglietti({
+    products, ingredients, setCart,
+    onOrdine: o => { setCart(o.cart); setCustomerName(o.nome); setPickupTime(o.ora); setAllergie(o.allergie); },
+  });
+  const { biglietto } = foto;
 
   async function fetchData() {
     if (IS_DEMO_MODE) {
@@ -147,12 +164,15 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
       }
       return [...prev, item];
     });
+    // Aperto e salvato a mano: è stato guardato
+    foto.giusto(item.uniqueId);
     setIsModalOpen(false);
     setEditingItem(null);
   };
 
   const removeFromCart = (uniqueId: string) => {
     setCart(prev => prev.filter(i => i.uniqueId !== uniqueId));
+    foto.dimentica(uniqueId);
   };
 
   const cambiaQuantita = (uniqueId: string, delta: number) => {
@@ -160,7 +180,16 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
   };
 
   const total = roundCents(cart.reduce((sum, item) => sum + calculateItemPrice(item, ingredients), 0));
-  const submitOrder = async () => {
+  const svuota = () => {
+    setCart([]);
+    setCustomerName('');
+    setPickupTime('');
+    setAllergie('');
+    setVedeOrdine(false);
+  };
+
+  /** `stampa` false: la cucina ha già il bigliettino di carta */
+  const submitOrder = async (stampa = true) => {
     if (!customerName.trim() || cart.length === 0 || !pickupTime) {
       addToast({ type: 'warning', title: 'Dati mancanti', message: 'Inserisci nome, orario di ritiro e almeno un prodotto' });
       return;
@@ -170,13 +199,16 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
 
     if (IS_DEMO_MODE) {
       addToast({ type: 'info', title: 'Demo', message: `Ordine simulato: ${nome}, ritiro ${pickupTime}.` });
-      setCart([]);
-      setCustomerName('');
-      setPickupTime('');
+      if (!foto.prossimo()) svuota();
       return;
     }
 
     setSaving(true);
+    const doppio = await giaSalvato(nome).catch(() => undefined);
+    if (doppio && !(await confirm({ title: 'Asporto già salvato', message: `C'è già un asporto per ${nome}, ritiro alle ${doppio.orario_ritiro?.slice(0, 5)}, ${euro(doppio.totale)}. È un altro ordine?`, confirmLabel: 'Sì, salva anche questo', cancelLabel: 'No, torna indietro' }))) {
+      setSaving(false);
+      return;
+    }
     try {
       // Coda offline come gli ordini al tavolo: se la rete cade, l'ordine parte appena torna
       await syncManager.pushOrder({
@@ -185,7 +217,7 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
         totale: total,
         status: 'IN_ATTESA',
         tipo: 'asporto',
-        carrello: carrelloPerOrdine(cart, ingredients),
+        carrello: carrelloPerOrdine(conAllergie(cart, allergie), ingredients),
       });
     } catch {
       addToast({ type: 'error', title: 'Errore', message: 'Ordine non salvato. Riprova.' });
@@ -195,8 +227,9 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
 
     // Comanda in cucina: intestazione con nome e orario di ritiro (tutto su un foglio, bevande comprese)
     const items = cart.filter(i => i.categoria !== 'Servizio');
-    try {
-      await printKitchenViaAgent(items, `ASP ${nome}`, getPrintAgentUrl(), getPrinterIp(), getPrinterPort(), `RITIRO ${pickupTime}`, undefined, true);
+    if (!stampa) addToast({ type: 'success', title: 'Ordine salvato', message: `${nome} · ritiro ${pickupTime}` });
+    else try {
+      await printKitchenViaAgent(items, `ASP ${nome}`, getPrintAgentUrl(), getPrinterIp(), getPrinterPort(), `RITIRO ${pickupTime}`, allergie.trim() || undefined, true);
       addToast({ type: 'success', title: 'Ordine salvato e stampato', message: `${nome} · ritiro ${pickupTime}` });
     } catch (error) {
       addToast({ type: 'warning', title: isPrintQueued(error) ? 'Ordine salvato, comanda in attesa di stampa' : 'Ordine salvato, stampa non riuscita', message: printErrorMessage(error), duration: 10000 });
@@ -211,15 +244,23 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
       navigate(back.pathname + back.search);
       return;
     }
+    if (foto.prossimo()) return;
     if (onChiudi) { onChiudi(); return; }
-    setCart([]);
-    setCustomerName('');
-    setPickupTime('');
-    setVedeOrdine(false);
+    svuota();
+  };
+
+  const salta = async () => {
+    if (!(await confirm({ title: 'Salta il bigliettino', message: 'Questo ordine non viene salvato.', confirmLabel: 'Salta', cancelLabel: 'Resta', destructive: true }))) return;
+    if (!foto.prossimo()) svuota();
+  };
+
+  const apriFoto = async () => {
+    if ((cart.length > 0 || biglietto) && !(await confirm({ title: 'Foto del bigliettino', message: 'L\'ordine che stai scrivendo non è salvato. La foto prende il suo posto.', confirmLabel: 'Continua', cancelLabel: 'Resta', destructive: true }))) return;
+    setFotoAperta(true);
   };
 
   const indietro = async () => {
-    if (cart.length > 0 && !(await confirm({ title: 'Nuovo asporto', message: 'Uscire? L\'ordine non è salvato e va perso.', confirmLabel: 'Esci', cancelLabel: 'Resta', destructive: true }))) return;
+    if ((cart.length > 0 || biglietto) && !(await confirm({ title: 'Nuovo asporto', message: foto.restano > 0 ? `Uscire? Questo ordine e gli altri ${foto.restano} della foto non sono salvati.` : 'Uscire? L\'ordine non è salvato e va perso.', confirmLabel: 'Esci', cancelLabel: 'Resta', destructive: true }))) return;
     if (onChiudi) onChiudi(); else navigate(returnTo ?? '/');
   };
 
@@ -234,12 +275,13 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
     // Le bevande si dividono per sottocategoria
     .flatMap(g => (g.nome !== 'Bevande' ? [g] : [...new Set(g.piatti.map(p => p.sottocategoria || 'Altre bevande'))].map(s => ({ nome: s, piatti: g.piatti.filter(p => (p.sottocategoria || 'Altre bevande') === s) }))));
   const pezzi = cart.reduce((s, i) => s + i.quantity, 0);
-  const manca = cart.length === 0 ? 'Scegli i piatti' : !customerName.trim() ? 'Scrivi il nome' : !pickupTime ? "Scegli l'orario" : null;
+  const manca = cart.length === 0 ? 'Scegli i piatti' : !customerName.trim() ? 'Scrivi il nome' : !pickupTime ? "Scegli l'orario" : foto.daControllare > 0 ? `${foto.daControllare} ${foto.daControllare === 1 ? 'cosa' : 'cose'} da controllare` : null;
 
   return (
     <div className="h-dvh bg-charcoal text-white flex overflow-hidden">
       <main className={`flex-1 min-w-0 flex-col gap-3 p-3 sm:p-4 pb-0 sm:pb-0 lg:flex ${vedeOrdine ? 'hidden' : 'flex'}`}>
         <Testata titolo="Nuovo asporto" onIndietro={() => void indietro()}>
+          {!returnTo && <button onClick={() => void apriFoto()} aria-label="Foto del bigliettino" className={`${btn} h-12 px-4 flex items-center gap-2 text-[15px]`}><Camera size={20} /> Foto</button>}
           <div className="relative hidden sm:block w-64">
             <Search size={19} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
             <input type="text" placeholder="Cerca" aria-label="Cerca un piatto" value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="w-full h-12 pl-11 pr-11 rounded-2xl bg-surface border border-surface-light text-base text-white placeholder:text-gray-400 outline-none focus:border-gold" />
@@ -306,10 +348,19 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
           </Campo>
         </div>
 
-        <ul className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-4 divide-y divide-surface-light">
-          {cart.length === 0 && <li><Vuoto icona={<ShoppingBag size={36} />} titolo="Ordine vuoto" testo="Tocca i piatti per aggiungerli." /></li>}
+        <ul key={biglietto?.numero ?? 0} className="flex-1 min-h-0 overflow-y-auto custom-scrollbar px-4 divide-y divide-surface-light">
+          {biglietto && (
+            <li>
+              <TestaBiglietto
+                key={biglietto.numero} biglietto={biglietto} totale={total} menu={products} allergie={allergie} onAllergie={setAllergie}
+                onTestataGiusta={foto.testataGiusta} onScegli={foto.scegli} onTogli={foto.togliSciolta} onSalta={() => void salta()}
+              />
+            </li>
+          )}
+          {cart.length === 0 && !biglietto && <li><Vuoto icona={<ShoppingBag size={36} />} titolo="Ordine vuoto" testo="Tocca i piatti per aggiungerli." /></li>}
           {cart.map(item => {
             const dettagli = dettagliPiatto(item);
+            const controllo = biglietto?.controlli[item.uniqueId];
             return (
               <li key={item.uniqueId} className="py-3">
                 <button onClick={() => editCartItem(item)} aria-label={`Modifica ${item.nome}`} className="w-full flex items-start gap-3 text-left active:opacity-60">
@@ -319,6 +370,7 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
                   </span>
                   <span className="shrink-0 text-[17px] font-bold tabular-nums">{euro(calculateItemPrice(item, ingredients))}</span>
                 </button>
+                {controllo && <ControlloPiatto controllo={controllo} prodottoId={item.id} menu={products} onGiusto={() => foto.giusto(item.uniqueId)} onCambia={p => foto.cambiaPiatto(item.uniqueId, p)} />}
                 <div className="mt-2 flex items-center gap-2">
                   <button onClick={() => cambiaQuantita(item.uniqueId, -1)} disabled={item.quantity === 1} aria-label={`Togli un ${item.nome}`} className={btnTesta}><Minus size={19} /></button>
                   <span className="min-w-9 text-center text-xl font-bold tabular-nums">{item.quantity}</span>
@@ -333,8 +385,16 @@ export default function TakeawayTabletView({ onChiudi }: { onChiudi?: () => void
         <div className="shrink-0 p-4 border-t border-surface-light">
           <p className="mb-3 flex items-baseline justify-between"><span className="text-[17px] font-medium text-gray-300">Totale</span><span className="text-4xl font-bold tabular-nums">{euro(total)}</span></p>
           <button onClick={() => void submitOrder()} disabled={!!manca || saving} className={`${btnOro} w-full h-16 text-xl`}>{saving ? 'Salvo…' : manca ?? 'Salva e stampa'}</button>
+          {biglietto && !manca && <button onClick={() => void submitOrder(false)} disabled={saving} className={`${btn} w-full min-h-14 mt-2.5 px-3 text-base`}>Salva senza stampare</button>}
         </div>
       </aside>
+
+      {fotoAperta && (
+        <FotoBiglietto
+          products={products} ingredients={ingredients} onChiudi={() => setFotoAperta(false)}
+          onLetti={(letti, url) => { setFotoAperta(false); foto.carica(letti, url); setVedeOrdine(true); }}
+        />
+      )}
 
       <ProductCustomizationModal
         isOpen={isModalOpen}

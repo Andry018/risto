@@ -15,6 +15,21 @@ interface ChangeEntry {
 
 const CHANGELOG: ChangeEntry[] = [
   {
+    version: '2.15.0',
+    date: '2027-01-02',
+    type: 'feature',
+    title: 'Asporto dalla foto del bigliettino',
+    description: 'In "Nuovo asporto" il pulsante Foto legge i bigliettini di carta e prepara l\'ordine',
+    details: [
+      'Legge nome, orario, piatti, aggiunte e cose da togliere. I prezzi sono quelli del menu',
+      'In una foto ci possono stare più bigliettini: si controllano e si salvano uno alla volta',
+      'Quello che si legge male è in giallo, e finché non lo confermi l\'ordine non si salva',
+      'Le allergie scritte sul bigliettino escono in grande sulla comanda',
+      'Si può salvare senza stampare, se in cucina c\'è già il bigliettino',
+      'Se c\'è già un asporto aperto con lo stesso nome, chiede prima di salvarne un altro',
+    ],
+  },
+  {
     version: '2.14.0',
     date: '2027-01-01',
     type: 'improvement',

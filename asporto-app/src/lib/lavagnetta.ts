@@ -1,5 +1,5 @@
 import type { Product } from '../types/entities';
-import { staffAuthHeaders } from './supabase';
+import { chiediLettura } from './fotoAi';
 import { newUniqueId } from './id';
 import { CUCINA_DEL_GIORNO, GRUPPI } from './categorieMenu';
 
@@ -59,32 +59,7 @@ export function righeDaFoto(letti: PiattoLetto[], prodotti: Product[], categorie
 export const nonScritti = (prodotti: Product[], tenuti: Set<string>) =>
   prodotti.filter(p => CUCINA_DEL_GIORNO.includes(p.categoria) && p.disponibile && !tenuti.has(p.id));
 
-/** Rimpicciolisce la foto quanto serve: il server accetta fino a 1 MB, e un menu stampato fitto vuole più dettaglio possibile. Restituisce il JPEG in base64. */
-export async function preparaFoto(file: File): Promise<string> {
-  const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const tela = document.createElement('canvas');
-  for (const [lato, qualita] of [[2400, 0.8], [2000, 0.75], [1600, 0.7], [1200, 0.6]]) {
-    const scala = Math.min(1, lato / Math.max(img.width, img.height));
-    tela.width = Math.round(img.width * scala);
-    tela.height = Math.round(img.height * scala);
-    tela.getContext('2d')!.drawImage(img, 0, 0, tela.width, tela.height);
-    const dati = tela.toDataURL('image/jpeg', qualita).split(',')[1];
-    if (dati.length < 800_000) return dati;
-  }
-  throw new Error('La foto è troppo grande. Fanne un\'altra.');
-}
-
 export async function leggiFoto(foto: string, prodotti: Product[], categorie: string[]): Promise<PiattoLetto[]> {
-  let res: Response;
-  try {
-    res = await fetch('/admin/api/lavagnetta', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...staffAuthHeaders() },
-      body: JSON.stringify({ foto, menu: piattiDelMenu(prodotti).map(p => p.nome.trim()), categorie, gruppi: GRUPPI }),
-    });
-  } catch { throw new Error('Non c\'è rete. Riprova.'); }
-  if (res.status === 401) throw new Error('Serve il PIN di un responsabile: esci e rientra.');
-  const dati = await res.json().catch(() => null) as { ok?: boolean; error?: string; piatti?: PiattoLetto[] } | null;
-  if (!res.ok || !dati?.ok) throw new Error(dati?.error || 'Il server non risponde. Riprova tra poco.');
+  const dati = await chiediLettura<{ piatti?: PiattoLetto[] }>('lavagnetta', { foto, menu: piattiDelMenu(prodotti).map(p => p.nome.trim()), categorie, gruppi: GRUPPI });
   return dati.piatti ?? [];
 }

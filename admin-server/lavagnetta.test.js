@@ -5,7 +5,8 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { leggiLavagnetta, leggiConfig, interpreta, ENV_VUOTO } = require('./lavagnetta.js');
+const { leggiLavagnetta, interpreta } = require('./lavagnetta.js');
+const { leggiConfig, ENV_VUOTO } = require('./gemini.js');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lavagnetta-'));
 test.after(() => fs.rmSync(dir, { recursive: true }));
@@ -29,16 +30,16 @@ test('senza chiave non chiama Google', async () => {
 });
 
 test('pulisce i piatti letti', () => {
-  const r = interpreta(gemini({ piatti: [
+  const r = interpreta({ piatti: [
     { nome: ' Parmigiana ', prezzo: 8, nome_menu: 'Parmigiana', categoria: 'Antipasti', sicuro: true },
     { nome: 'Orata', prezzo: null, nome_menu: null, categoria: 'Secondi', sicuro: true },
     { nome: 'Zuppa', prezzo: -3, nome_menu: 5, categoria: 'Primi', sicuro: true },
     { nome: '', prezzo: 1 }, null,
-  ] }));
+  ] });
   assert.equal(r.length, 3);
   assert.deepEqual(r[0], { nome: 'Parmigiana', prezzo: 8, nomeMenu: 'Parmigiana', categoria: 'Antipasti', gruppo: '', sicuro: true });
   assert.deepEqual([r[1].prezzo, r[1].sicuro, r[2].prezzo, r[2].nomeMenu], [null, false, null, '']);
-  assert.throws(() => interpreta({ candidates: [{ finishReason: 'MAX_TOKENS' }] }), { status: 502 });
+  assert.deepEqual(interpreta(null), []);
 });
 
 test('chiave solo nell\'header, foto e menu nella richiesta', async () => {
@@ -55,5 +56,6 @@ test('errori di Google spiegati', async () => {
   await assert.rejects(prova(429, 'quota'), { status: 429 });
   await assert.rejects(prova(400, 'API key not valid.'), /chiave di Gemini non è valida/);
   await assert.rejects(prova(500, 'x'), { status: 502 });
+  await assert.rejects(leggiLavagnetta(corpo, { file: conChiave, chiama: risponde(200, { candidates: [{ finishReason: 'MAX_TOKENS' }] }) }), { status: 502 });
   await assert.rejects(leggiLavagnetta({ foto: '<x>' }, { file: conChiave }), { status: 400 });
 });
